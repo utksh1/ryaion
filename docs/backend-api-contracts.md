@@ -86,4 +86,4 @@ Errors use a JSON object with an `error` string. Known application errors return
 - Existing route paths and success response shapes are retained by this refactor.
 - The market sync route is currently public; authorization and operational controls are tracked separately in the backend security work.
 - Trade prices are currently accepted from the request body. Server-side price sourcing and transactional trade consistency are addressed in the portfolio/trading work.
-- Supabase-backed legacy paths are not removed in this change; their consumers must be audited before removal.
+- The backend runtime no longer imports or requires the Supabase client. Frontend Supabase client and market-data references remain for the separately sequenced frontend migration.

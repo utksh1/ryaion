@@ -1,12 +1,29 @@
 const express = require('express');
 const authController = require('../controllers/authController');
+const rateLimit = require('express-rate-limit');
+
+const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many authentication attempts. Please try again later.' },
+});
+
+const refreshLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many session refresh attempts. Please try again later.' },
+});
 
 const router = express.Router();
 
-router.post('/signup', authController.signUp);
-router.post('/login', authController.login);
-router.post('/demo', authController.demoLogin);
-router.post('/refresh', authController.refresh);
+router.post('/signup', authLimiter, authController.signUp);
+router.post('/login', authLimiter, authController.login);
+router.post('/demo', authLimiter, authController.demoLogin);
+router.post('/refresh', refreshLimiter, authController.refresh);
 router.post('/logout', authController.logout);
 router.get('/me', authController.requireAuth, authController.getMe);
 router.get('/sessions', authController.requireAuth, authController.getSessions);

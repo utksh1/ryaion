@@ -46,6 +46,10 @@ New passwords and password changes require at least eight characters. Passwords 
 
 The runtime schema initializer creates `auth_sessions` and its active-session index. The SQL migration is also provided at `backend/db/migrations/001_auth_sessions.sql`. Deployments should back up the database and apply the migration before deploying code if schema initialization is not run automatically.
 
+## Request throttling
+
+Signup, login, and demo-login requests are limited to ten attempts per IP per 15-minute window. Session refresh is limited to thirty attempts per IP per 15-minute window. The current limiter uses an in-memory store, so limits are per backend process and reset on restart. Multi-instance production deployments must use a shared rate-limit store.
+
 ## Operational follow-ups
 
 Rate limiting, account lockout policy, audit logging, secure cookie transport, CSRF protections for cookie-based auth, and automated auth integration tests remain part of the security-hardening and test issues. Do not treat this implementation as production-verified until those checks have been completed.
