@@ -9,13 +9,22 @@ import { AuthContext } from './authContext';
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const [session, setSession] = useState<AuthSession | null>(() => authController.getSession());
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
-        void authController.refreshSession();
-        return authController.subscribe((nextSession) => {
-            setSession(nextSession);
+        let active = true;
+        const unsubscribe = authController.subscribe((nextSession) => {
+            if (active) setSession(nextSession);
         });
+
+        void authController.refreshSession().finally(() => {
+            if (active) setIsLoading(false);
+        });
+
+        return () => {
+            active = false;
+            unsubscribe();
+        };
     }, []);
 
     const signIn = useCallback(async (input: SignInInput) => {

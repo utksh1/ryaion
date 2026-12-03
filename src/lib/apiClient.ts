@@ -1,7 +1,17 @@
 const rawApiUrl = (import.meta.env.VITE_API_URL ?? '').trim();
 
-export const API_BASE_URL = rawApiUrl.replace(/\/+$/, '');
-export const isApiConfigured = /^https?:\/\//.test(API_BASE_URL);
+export const API_BASE_URL = rawApiUrl.replace(/\\/+$/, '');
+export const isApiConfigured = /^https?:\\/\\//.test(API_BASE_URL);
+
+export class ApiRequestError extends Error {
+    status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = 'ApiRequestError';
+        this.status = status;
+    }
+}
 
 export async function apiRequest<T>(
     path: string,
@@ -32,7 +42,7 @@ export async function apiRequest<T>(
     if (!response.ok) {
         const message =
             typeof data?.error === 'string' ? data.error : `Request failed (${response.status})`;
-        throw new Error(message);
+        throw new ApiRequestError(message, response.status);
     }
 
     return data as T;

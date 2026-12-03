@@ -52,21 +52,47 @@ function buildSessionResponse(userRow, sessionRow, token) {
 async function issueSession(userRow, metadata = {}) {
     const token = createToken();
     const id = crypto.randomUUID();
-    const { rows } = await query(
-        `INSERT INTO auth_sessions
-            (id, user_id, token_hash, expires_at, user_agent, ip_address)
-         VALUES ($1, $2, $3, NOW() + ($4::int * INTERVAL '1 day'), $5, $6)
-         RETURNING id, created_at, expires_at`,
-        [
-            id,
-            userRow.id,
-            hashToken(token),
-            SESSION_TTL_DAYS,
-            String(metadata.userAgent || '').slice(0, 500) || null,
-            String(metadata.ipAddress || '').slice(0, 64) || null,
-        ]
-    );
-    return buildSessionResponse(userRow, rows[0], token);
+    const session = await withTransaction(async (client) => {
+        await client.query(
+            `DELETE FROM auth_sessions
+             WHERE user_id = $1
+               AND (expires_at <= NOW() OR revoked_at < NOW() - INTERVAL '30 days')`,
+            [userRow.id]
+        );
+
+        const { rows } = await client.query(
+            `INSERT INTO auth_sessions
+                (id, user_id, token_hash, expires_at, user_agent, ip_address)
+             VALUES ($1, $2, $3, NOW() + ($4::int * INTERVAL '1 day'), $5, $6)
+             RETURNING id, created_at, expires_at`,
+            [
+                id,
+                userRow.id,
+                hashToken(token),
+                SESSION_TTL_DAYS,
+                String(metadata.userAgent || '').slice(0, 500) || null,
+                String(metadata.ipAddress || '').slice(0, 64) || null,
+            ]
+        );
+
+        await client.query(
+            `WITH ranked_sessions AS (
+                SELECT id, ROW_NUMBER() OVER (ORDER BY created_at DESC) AS position
+                FROM auth_sessions
+                WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
+             )
+             UPDATE auth_sessions
+             SET revoked_at = NOW()
+             WHERE id IN (
+                SELECT id FROM ranked_sessions WHERE position > $2
+             )`,
+            [userRow.id, 10]
+        );
+
+        return rows[0];
+    });
+
+    return buildSessionResponse(userRow, session, token);
 }
 
 async function authenticateToken(token) {
@@ -166,18 +192,22 @@ async function demoLogin(metadata = {}) {
 async function refreshSession(token) {
     const current = await authenticateToken(token);
     const nextToken = createToken();
-    const { rows } = await query(
-        `UPDATE auth_sessions
-         SET token_hash = $1,
-             expires_at = NOW() + ($2::int * INTERVAL '1 day'),
-             last_used_at = NOW()
-         WHERE id = $3 AND token_hash = $4 AND revoked_at IS NULL AND expires_at > NOW()
-         RETURNING id, created_at, expires_at`,
-        [hashToken(nextToken), SESSION_TTL_DAYS, current.sessionId, current.tokenHash]
-    );
+    const session = await withTransaction(async (client) => {
+        const { rows } = await client.query(
+            `UPDATE auth_sessions
+             SET token_hash = $1,
+                 expires_at = NOW() + ($2::int * INTERVAL '1 day'),
+                 last_used_at = NOW()
+             WHERE id = $3 AND token_hash = $4
+               AND revoked_at IS NULL AND expires_at > NOW()
+             RETURNING id, created_at, expires_at`,
+            [hashToken(nextToken), SESSION_TTL_DAYS, current.sessionId, current.tokenHash]
+        );
+        return rows[0] || null;
+    });
 
-    if (!rows[0]) throw new AppError('Session could not be refreshed.', 401);
-    return buildSessionResponse(current.record, rows[0], nextToken);
+    if (!session) throw new AppError('Session could not be refreshed.', 401);
+    return buildSessionResponse(current.record, session, nextToken);
 }
 
 async function revokeSession(token) {

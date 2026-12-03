@@ -133,11 +133,17 @@ class LocalAuthController {
                 token: current.token,
             });
             return this.persistSession(result.session);
-        } catch {
+        } catch (error) {
             const latest = this.getSession();
             if (latest?.token !== current.token) return latest;
-            this.persistSession(null);
-            return null;
+
+            const status = (error as { status?: number })?.status;
+            if (status === 401 || status === 403) {
+                this.persistSession(null);
+                return null;
+            }
+
+            return current;
         }
     }
 
