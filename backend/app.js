@@ -7,6 +7,9 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
     .map((origin) => origin.trim())
     .filter(Boolean);
 
+const isDevelopment = process.env.NODE_ENV === 'development';
+const localOriginPattern = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
+
 function createApp() {
     const app = express();
 
@@ -14,15 +17,14 @@ function createApp() {
         cors({
             origin(origin, callback) {
                 if (!origin) return callback(null, true);
-                if (allowedOrigins.length === 0) return callback(null, true);
+
                 if (
                     allowedOrigins.includes(origin) ||
-                    origin.endsWith('.vercel.app') ||
-                    origin.startsWith('http://localhost:') ||
-                    origin.startsWith('http://127.0.0.1:')
+                    (isDevelopment && localOriginPattern.test(origin))
                 ) {
                     return callback(null, true);
                 }
+
                 return callback(new Error('Origin not allowed by CORS'));
             },
             credentials: true,
