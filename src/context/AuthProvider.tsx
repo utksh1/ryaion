@@ -62,6 +62,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         return authController.changePassword(currentPassword, newPassword);
     }, []);
 
+    const getSessions = useCallback(() => authController.getSessions(), []);
+    const revokeSession = useCallback((sessionId: string) => authController.revokeSession(sessionId), []);
+    const revokeOtherSessions = useCallback(() => authController.revokeOtherSessions(), []);
+
     return (
         <AuthContext.Provider
             value={{
@@ -75,6 +79,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 signOut,
                 updateProfile,
                 changePassword,
+                getSessions,
+                revokeSession,
+                revokeOtherSessions,
             }}
         >
             {children}
