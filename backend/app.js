@@ -7,27 +7,34 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
     .map((origin) => origin.trim())
     .filter(Boolean);
 
+const isDevelopment = process.env.NODE_ENV === 'development';
+const localOriginPattern = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
+
 function createApp() {
     const app = express();
     const trustProxy = process.env.TRUST_PROXY;
-    if (trustProxy) {
-        app.set('trust proxy', trustProxy === 'true' ? 1 : Number(trustProxy));
+
+    if (trustProxy && trustProxy !== '0') {
+        const proxyHops = trustProxy === 'true' ? 1 : Number(trustProxy);
+        if (!Number.isInteger(proxyHops) || proxyHops < 0) {
+            throw new Error('TRUST_PROXY must be a non-negative integer or "true".');
+        }
+        app.set('trust proxy', proxyHops);
     }
 
     app.use(
         cors({
             origin(origin, callback) {
                 if (!origin) return callback(null, true);
-                if (allowedOrigins.length === 0) return callback(null, true);
+
                 if (
                     allowedOrigins.includes(origin) ||
-                    origin.endsWith('.vercel.app') ||
-                    origin.startsWith('http://localhost:') ||
-                    origin.startsWith('http://127.0.0.1:')
+                    (isDevelopment && localOriginPattern.test(origin))
                 ) {
                     return callback(null, true);
                 }
-                return callback(new Error('Origin not allowed by CORS'));
+
+                return callback(null, false);
             },
             credentials: true,
         })
