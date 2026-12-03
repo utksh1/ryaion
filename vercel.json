@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "refactor/backend-route-service-boundaries": false,
+      "refactor/backend-local-auth": false
+    }
+  }
+}
