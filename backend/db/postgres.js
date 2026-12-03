@@ -29,7 +29,7 @@ async function initSchema() {
         return false;
     }
 
-    await pool.query(\`
+    await pool.query(`
         CREATE TABLE IF NOT EXISTS users (
             id TEXT PRIMARY KEY,
             email TEXT UNIQUE NOT NULL,
@@ -81,7 +81,7 @@ async function initSchema() {
             change_percent TEXT NOT NULL DEFAULT '0%',
             last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
-    \`);
+    `);
 
     return true;
 }
