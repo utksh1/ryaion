@@ -11,15 +11,9 @@
     "mcp": "node index.js",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "node --test tests/backend-unit.test.js",
-    "test:integration": "node --test tests/*.integration.test.js"
+    "test:integration": "node --test --test-concurrency=1 tests/*.integration.test.js"
   },
-  "keywords": [
-    "mcp",
-    "stocks",
-    "india",
-    "nse",
-    "bse"
-  ],
+  "keywords": ["mcp", "stocks", "india", "nse", "bse"],
   "author": "",
   "license": "MIT",
   "dependencies": {
