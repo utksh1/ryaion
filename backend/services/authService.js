@@ -53,10 +53,10 @@ async function issueSession(userRow, metadata = {}) {
     const token = createToken();
     const id = crypto.randomUUID();
     const { rows } = await query(
-        \`INSERT INTO auth_sessions
+        `INSERT INTO auth_sessions
             (id, user_id, token_hash, expires_at, user_agent, ip_address)
-         VALUES ($1, $2, $3, NOW() + ($4 * INTERVAL '1 day'), $5, $6)
-         RETURNING id, created_at, expires_at\`,
+         VALUES ($1, $2, $3, NOW() + ($4::int * INTERVAL '1 day'), $5, $6)
+         RETURNING id, created_at, expires_at`,
         [
             id,
             userRow.id,
@@ -75,13 +75,13 @@ async function authenticateToken(token) {
     }
 
     const { rows } = await query(
-        \`SELECT u.*, s.id AS session_id
+        `SELECT u.*, s.id AS session_id
          FROM auth_sessions s
          JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = $1
            AND s.revoked_at IS NULL
            AND s.expires_at > NOW()
-         LIMIT 1\`,
+         LIMIT 1`,
         [hashToken(token)]
     );
 
@@ -118,9 +118,9 @@ async function signUp(input = {}, metadata = {}) {
     const salt = crypto.randomBytes(16).toString('hex');
     const passwordHash = hashPassword(password, salt);
     const { rows } = await query(
-        \`INSERT INTO users (id, email, username, role, password_hash, salt)
+        `INSERT INTO users (id, email, username, role, password_hash, salt)
          VALUES ($1, $2, $3, 'trader', $4, $5)
-         RETURNING *\`,
+         RETURNING *`,
         [id, email, username, passwordHash, salt]
     );
 
@@ -151,10 +151,10 @@ async function demoLogin(metadata = {}) {
         const salt = crypto.randomBytes(16).toString('hex');
         const passwordHash = hashPassword('demo-trader-local', salt);
         const inserted = await query(
-            \`INSERT INTO users (id, email, username, role, password_hash, salt)
+            `INSERT INTO users (id, email, username, role, password_hash, salt)
              VALUES ($1, $2, $3, 'demo', $4, $5)
              ON CONFLICT (email) DO UPDATE SET updated_at = NOW()
-             RETURNING *\`,
+             RETURNING *`,
             ['demo-trader-001', demoEmail, 'AlphaTrader', passwordHash, salt]
         );
         rows = inserted.rows;
@@ -167,12 +167,12 @@ async function refreshSession(token) {
     const current = await authenticateToken(token);
     const nextToken = createToken();
     const { rows } = await query(
-        \`UPDATE auth_sessions
+        `UPDATE auth_sessions
          SET token_hash = $1,
-             expires_at = NOW() + ($2 * INTERVAL '1 day'),
+             expires_at = NOW() + ($2::int * INTERVAL '1 day'),
              last_used_at = NOW()
          WHERE id = $3 AND revoked_at IS NULL
-         RETURNING id, created_at, expires_at\`,
+         RETURNING id, created_at, expires_at`,
         [hashToken(nextToken), SESSION_TTL_DAYS, current.sessionId]
     );
 
@@ -183,9 +183,9 @@ async function refreshSession(token) {
 async function revokeSession(token) {
     if (!token) return { success: true };
     await query(
-        \`UPDATE auth_sessions
+        `UPDATE auth_sessions
          SET revoked_at = NOW()
-         WHERE token_hash = $1 AND revoked_at IS NULL\`,
+         WHERE token_hash = $1 AND revoked_at IS NULL`,
         [hashToken(token)]
     );
     return { success: true };
@@ -193,10 +193,10 @@ async function revokeSession(token) {
 
 async function listSessions(userId, currentSessionId) {
     const { rows } = await query(
-        \`SELECT id, created_at, last_used_at, expires_at, user_agent, ip_address
+        `SELECT id, created_at, last_used_at, expires_at, user_agent, ip_address
          FROM auth_sessions
          WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
-         ORDER BY last_used_at DESC NULLS LAST\`,
+         ORDER BY last_used_at DESC NULLS LAST`,
         [userId]
     );
 
@@ -215,9 +215,9 @@ async function listSessions(userId, currentSessionId) {
 
 async function revokeSessionById(userId, sessionId) {
     const { rowCount } = await query(
-        \`UPDATE auth_sessions
+        `UPDATE auth_sessions
          SET revoked_at = NOW()
-         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL\`,
+         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`,
         [sessionId, userId]
     );
     if (!rowCount) throw new AppError('Session was not found or is already revoked.', 404);
@@ -226,9 +226,9 @@ async function revokeSessionById(userId, sessionId) {
 
 async function revokeOtherSessions(userId, currentSessionId) {
     const { rowCount } = await query(
-        \`UPDATE auth_sessions
+        `UPDATE auth_sessions
          SET revoked_at = NOW()
-         WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL\`,
+         WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL`,
         [userId, currentSessionId]
     );
     return { success: true, revokedCount: rowCount };
@@ -239,8 +239,8 @@ async function updateProfile(userId, input = {}) {
     if (username.length < 2) throw new AppError('Username must be at least 2 characters.', 400);
 
     const { rows } = await query(
-        \`UPDATE users SET username = $1, updated_at = NOW()
-         WHERE id = $2 RETURNING *\`,
+        `UPDATE users SET username = $1, updated_at = NOW()
+         WHERE id = $2 RETURNING *`,
         [username, userId]
     );
 
@@ -264,8 +264,8 @@ async function changePassword(userId, input = {}, currentSessionId) {
     const nextSalt = crypto.randomBytes(16).toString('hex');
     const nextHash = hashPassword(newPassword, nextSalt);
     await query(
-        \`UPDATE users SET password_hash = $1, salt = $2, updated_at = NOW()
-         WHERE id = $3\`,
+        `UPDATE users SET password_hash = $1, salt = $2, updated_at = NOW()
+         WHERE id = $3`,
         [nextHash, nextSalt, userId]
     );
 
