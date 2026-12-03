@@ -27,6 +27,19 @@ test('HTTP API and PostgreSQL integration', { skip: !databaseUrl }, async (t) =>
     const password = 'test-password-123';
     let token;
     let userId;
+    const marketSymbol = `CI${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
+    await query(
+        `INSERT INTO stock_prices (symbol, price, change, change_percent, exchange, last_updated)
+         VALUES ($1, 123.45, 1.25, '1.02%', 'NSE', NOW())
+         ON CONFLICT (symbol) DO UPDATE SET last_updated = NOW()`,
+        [marketSymbol]
+    );
+    await query(
+        `INSERT INTO market_indices (symbol, value, change, change_percent, last_updated)
+         VALUES ('CI_TEST_INDEX', 1000, 5, '0.5%', NOW())
+         ON CONFLICT (symbol) DO UPDATE SET last_updated = NOW()`
+    );
 
     async function request(path, options = {}) {
         const response = await fetch(`${baseUrl}${path}`, {
@@ -41,6 +54,12 @@ test('HTTP API and PostgreSQL integration', { skip: !databaseUrl }, async (t) =>
     }
 
     try {
+        await t.test('unknown routes return a JSON 404', async () => {
+            const { response, body } = await request('/route-that-does-not-exist');
+            assert.equal(response.status, 404);
+            assert.equal(body.error, 'Route not found.');
+        });
+
         await t.test('health route confirms PostgreSQL connectivity', async () => {
             const { response, body } = await request('/health');
             assert.equal(response.status, 200);
@@ -92,6 +111,13 @@ test('HTTP API and PostgreSQL integration', { skip: !databaseUrl }, async (t) =>
             });
             assert.equal(response.status, 200);
             assert.equal(body.user.id, userId);
+        });
+
+        await t.test('market snapshot route reads persisted market data', async () => {
+            const { response, body } = await request('/api/market/snapshot');
+            assert.equal(response.status, 200);
+            assert.ok(body.stocks.some((stock) => stock.symbol === marketSymbol));
+            assert.ok(body.indices.some((index) => index.name === 'CI_TEST_INDEX'));
         });
 
         await t.test('portfolio route creates and returns a user portfolio', async () => {
@@ -150,6 +176,8 @@ test('HTTP API and PostgreSQL integration', { skip: !databaseUrl }, async (t) =>
         if (userId) {
             await query('DELETE FROM users WHERE id = $1', [userId]);
         }
+        await query('DELETE FROM stock_prices WHERE symbol = $1', [marketSymbol]);
+        await query("DELETE FROM market_indices WHERE symbol = 'CI_TEST_INDEX'");
         await new Promise((resolve) => server.close(resolve));
         await pool.end();
     }
