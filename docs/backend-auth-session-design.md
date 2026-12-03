@@ -28,6 +28,11 @@ All paths below are relative to `/api/auth`.
 
 All protected endpoints require `Authorization: Bearer <token>`. The refresh and logout endpoints accept the bearer token directly and validate/revoke it through the session store.
 
+
+## Shared demo account
+
+The demo login uses a shared demo identity. To prevent one visitor from viewing another visitor's IP address/user-agent metadata or revoking their sessions, active-session listing and device-revocation endpoints return HTTP 403 for the demo role. The settings UI does not show device-session controls for demo users. Demo logout remains available and revokes only the bearer token presented by that visitor.
+
 ## Password policy and lifecycle
 
 New passwords and password changes require at least eight characters. Passwords are hashed with Node.js scrypt and a per-user random salt. A successful password change preserves the current session and revokes all other active sessions for that user.
@@ -38,7 +43,7 @@ New passwords and password changes require at least eight characters. Passwords 
 - Browser-local account creation and password verification have been removed.
 - The frontend keeps the current session token in local storage for API compatibility. This is still exposed to JavaScript and therefore remains vulnerable if an XSS flaw exists; moving to Secure, HttpOnly, SameSite cookies is a separate hardening step.
 - On application startup, the frontend attempts to refresh the stored session. A rejected or revoked token clears the local session; transient network or server failures preserve the local session so a temporary outage does not force an unexpected sign-out.
-- The settings screen lists active devices, identifies the current device, supports revoking an individual session, and can revoke all other sessions.
+- For non-demo accounts, the settings screen lists active devices, identifies the current device, supports revoking an individual session, and can revoke all other sessions. The shared demo account does not expose device-session controls.
 - Authentication initialization remains in a loading state until the initial refresh attempt completes.
 - Legacy browser-local user and session keys are cleared when the auth controller is accessed.
 
@@ -52,7 +57,7 @@ Signup, login, and demo-login requests are limited to ten attempts per IP per 15
 
 ## Operational follow-ups
 
-Rate limiting, account lockout policy, audit logging, secure cookie transport, CSRF protections for cookie-based auth, and automated auth integration tests remain part of the security-hardening and test issues. Do not treat this implementation as production-verified until those checks have been completed.
+Rate limiting, account lockout policy, audit logging, secure cookie transport, CSRF protections for cookie-based auth, and executing the automated auth integration tests against a disposable PostgreSQL database remains required before production use. Do not treat this implementation as production-verified until those checks have been completed.
 
 
 ## Automated integration tests
