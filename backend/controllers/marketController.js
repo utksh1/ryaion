@@ -1,5 +1,5 @@
 const { query } = require('../db/postgres');
-const { fetchStockPrice, fetchMarketIndex } = require('../lib/scraper');
+const { fetchBatchMarketData } = require('../lib/scraper');
 
 const TRACKED_SYMBOLS = [
     'RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK',
@@ -53,17 +53,22 @@ async function syncMarketToPostgres({ allowBaselineFallback = true } = {}) {
     }
 
     inFlightSync = (async () => {
-        const updated = { indices: 0, stocks: 0, liveScraped: 0 };
+        const updated = { indices: 0, stocks: 0, liveScraped: 0, error: null };
+        let indexMap = {};
+        let stockMap = {};
 
-        const [indexResults, stockResults] = await Promise.all([
-            Promise.all(TRACKED_INDICES.map((indexName) => fetchMarketIndex(indexName))),
-            Promise.all(TRACKED_SYMBOLS.map((symbol) => fetchStockPrice(symbol))),
-        ]);
+        try {
+            const batch = await fetchBatchMarketData(TRACKED_SYMBOLS, TRACKED_INDICES);
+            indexMap = batch.indexMap;
+            stockMap = batch.stockMap;
+        } catch (err) {
+            updated.error = err.message;
+            console.warn('Live batch fetch failed:', err.message);
+        }
 
-        for (let i = 0; i < TRACKED_INDICES.length; i += 1) {
-            const indexName = TRACKED_INDICES[i];
-            const scraped = indexResults[i];
-            const validScraped = scraped && !scraped.error && scraped.value > 0;
+        for (const indexName of TRACKED_INDICES) {
+            const scraped = indexMap[indexName];
+            const validScraped = scraped && scraped.value > 0;
             const fallback = BASELINE_INDICES[indexName];
 
             if (validScraped || allowBaselineFallback) {
@@ -86,10 +91,9 @@ async function syncMarketToPostgres({ allowBaselineFallback = true } = {}) {
             }
         }
 
-        for (let i = 0; i < TRACKED_SYMBOLS.length; i += 1) {
-            const symbol = TRACKED_SYMBOLS[i];
-            const scraped = stockResults[i];
-            const validScraped = scraped && !scraped.error && scraped.price > 0;
+        for (const symbol of TRACKED_SYMBOLS) {
+            const scraped = stockMap[symbol];
+            const validScraped = scraped && scraped.price > 0;
             const fallback = BASELINE_STOCKS[symbol];
 
             if (validScraped || (allowBaselineFallback && fallback)) {
