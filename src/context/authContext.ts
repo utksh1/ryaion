@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type {
+    AuthDeviceSession,
     AuthResult,
     AuthSession,
     LocalUser,
@@ -18,6 +19,9 @@ export interface AuthContextValue {
     signOut: () => Promise<void>;
     updateProfile: (updates: { username: string }) => Promise<LocalUser>;
     changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+    getSessions: () => Promise<AuthDeviceSession[]>;
+    revokeSession: (sessionId: string) => Promise<void>;
+    revokeOtherSessions: () => Promise<{ revokedCount: number }>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
