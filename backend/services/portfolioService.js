@@ -51,11 +51,11 @@ async function getPortfolio(userId) {
 async function executeTrade(userId, input = {}) {
     const symbol = String(input.symbol || '').trim().toUpperCase();
     const side = input.side === 'SELL' ? 'SELL' : 'BUY';
-    const qty = Math.floor(Number(input.qty));
+    const qty = Number(input.qty);
     const price = Number(input.price);
 
     if (!symbol) throw new AppError('Stock symbol is required.', 400);
-    if (!Number.isFinite(qty) || qty <= 0) {
+    if (!Number.isSafeInteger(qty) || qty <= 0) {
         throw new AppError('Quantity must be a positive whole number.', 400);
     }
     if (!Number.isFinite(price) || price <= 0) {
