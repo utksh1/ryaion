@@ -53,6 +53,7 @@ async function issueSession(userRow, metadata = {}) {
     const token = createToken();
     const id = crypto.randomUUID();
     const session = await withTransaction(async (client) => {
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [userRow.id]);
         await client.query(
             `DELETE FROM auth_sessions
              WHERE user_id = $1

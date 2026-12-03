@@ -6,7 +6,7 @@ Ryaion authentication is owned by the backend and PostgreSQL. The frontend store
 
 The `auth_sessions` table stores a SHA-256 hash of each randomly generated 256-bit bearer token. The raw token is returned once to the client and is never stored in the database. A session records its user, creation time, last-use time, expiry, revocation time, user-agent, and IP address.
 
-Sessions expire after 30 days. The refresh endpoint rotates the bearer token and extends the expiry. The previous token stops working after rotation. Expired and revoked sessions are rejected by the authentication middleware.
+Sessions expire after 30 days. Each account is limited to ten active sessions; issuing an eleventh session revokes the oldest active session. Session creation is serialized per user in PostgreSQL so concurrent logins cannot bypass the limit. The refresh endpoint rotates the bearer token and extends the expiry. The previous token stops working after rotation. Expired and revoked sessions are rejected by the authentication middleware. Expired sessions and revoked records older than 30 days are pruned when a new session is issued.
 
 ## Endpoints
 
@@ -37,7 +37,9 @@ New passwords and password changes require at least eight characters. Passwords 
 - Signup, login, demo login, profile updates, password changes, refresh, logout, and session management call the backend API.
 - Browser-local account creation and password verification have been removed.
 - The frontend keeps the current session token in local storage for API compatibility. This is still exposed to JavaScript and therefore remains vulnerable if an XSS flaw exists; moving to Secure, HttpOnly, SameSite cookies is a separate hardening step.
-- On application startup, the frontend attempts to refresh the stored session. A rejected or revoked token clears the local session.
+- On application startup, the frontend attempts to refresh the stored session. A rejected or revoked token clears the local session; transient network or server failures preserve the local session so a temporary outage does not force an unexpected sign-out.
+- The settings screen lists active devices, identifies the current device, supports revoking an individual session, and can revoke all other sessions.
+- Authentication initialization remains in a loading state until the initial refresh attempt completes.
 - Legacy browser-local user and session keys are cleared when the auth controller is accessed.
 
 ## Database setup
