@@ -81,9 +81,13 @@ export const SettingsView = () => {
     }, [getSessions]);
 
     useEffect(() => {
-        if (user) void loadSessions();
-        else setSessions([]);
-    }, [user?.id, loadSessions]);
+        if (user && user.role !== 'demo') {
+            void loadSessions();
+        } else {
+            setSessions([]);
+            setSessionsError(null);
+        }
+    }, [user?.id, user?.role, loadSessions]);
 
     const persistPrefs = (next: NodePrefs) => {
         setPrefs(next);
@@ -413,7 +417,7 @@ export const SettingsView = () => {
                 </GlassCard>
             </div>
 
-            {user && (
+            {user && user.role !== 'demo' && (
                 <GlassCard className="p-8">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
                         <div>
