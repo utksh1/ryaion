@@ -31,11 +31,15 @@ test('local authentication session lifecycle', { skip: !databaseUrl }, async (t)
     }
 
     let userId;
+    let raceUserId;
+    let demoUserId;
     let sessionA;
     let sessionB;
 
     t.after(async () => {
         if (userId) await query('DELETE FROM users WHERE id = $1', [userId]);
+        if (raceUserId) await query('DELETE FROM users WHERE id = $1', [raceUserId]);
+        if (demoUserId) await query('DELETE FROM users WHERE id = $1', [demoUserId]);
         await new Promise((resolve) => server.close(resolve));
         await pool?.end();
     });
@@ -48,6 +52,26 @@ test('local authentication session lifecycle', { skip: !databaseUrl }, async (t)
     assert.equal(signup.status, 201);
     userId = signup.data.user.id;
     sessionA = signup.data.session;
+
+    const raceEmail = `auth-race-${crypto.randomUUID()}@ryaion.local`;
+    const raceAttempts = await Promise.all([
+        request('/api/auth/signup', 'POST', null, {
+            email: raceEmail,
+            username: 'Race Test',
+            password,
+        }),
+        request('/api/auth/signup', 'POST', null, {
+            email: raceEmail,
+            username: 'Race Test',
+            password,
+        }),
+    ]);
+    const raceSuccess = raceAttempts.find((attempt) => attempt.status === 201);
+    if (raceSuccess) raceUserId = raceSuccess.data.user.id;
+    assert.deepEqual(
+        raceAttempts.map((attempt) => attempt.status).sort((a, b) => a - b),
+        [201, 409]
+    );
 
     const stored = await query(
         'SELECT token_hash FROM auth_sessions WHERE id = $1',
@@ -104,4 +128,28 @@ test('local authentication session lifecycle', { skip: !databaseUrl }, async (t)
 
     assert.equal((await request('/api/auth/logout', 'POST', newLogin.data.session.token)).status, 200);
     assert.equal((await request('/api/auth/me', 'GET', newLogin.data.session.token)).status, 401);
+
+    const demoA = await request('/api/auth/demo', 'POST');
+    const demoB = await request('/api/auth/demo', 'POST');
+    assert.equal(demoA.status, 200);
+    assert.equal(demoB.status, 200);
+    demoUserId = demoA.data.user.id;
+    assert.equal(demoB.data.user.id, demoUserId);
+
+    assert.equal((await request('/api/auth/sessions', 'GET', demoA.data.session.token)).status, 403);
+    assert.equal(
+        (await request(
+            `/api/auth/sessions/${demoB.data.session.sessionId}`,
+            'DELETE',
+            demoA.data.session.token
+        )).status,
+        403
+    );
+    assert.equal(
+        (await request('/api/auth/sessions/revoke-others', 'POST', demoA.data.session.token)).status,
+        403
+    );
+
+    assert.equal((await request('/api/auth/logout', 'POST', demoA.data.session.token)).status, 200);
+    assert.equal((await request('/api/auth/me', 'GET', demoA.data.session.token)).status, 401);
 });
