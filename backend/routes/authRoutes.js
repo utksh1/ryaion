@@ -26,9 +26,9 @@ router.post('/demo', authLimiter, authController.demoLogin);
 router.post('/refresh', refreshLimiter, authController.refresh);
 router.post('/logout', authController.logout);
 router.get('/me', authController.requireAuth, authController.getMe);
-router.get('/sessions', authController.requireAuth, authController.getSessions);
-router.delete('/sessions/:sessionId', authController.requireAuth, authController.revokeSession);
-router.post('/sessions/revoke-others', authController.requireAuth, authController.revokeOtherSessions);
+router.get('/sessions', authController.requireAuth, authController.requireSessionManagement, authController.getSessions);
+router.delete('/sessions/:sessionId', authController.requireAuth, authController.requireSessionManagement, authController.revokeSession);
+router.post('/sessions/revoke-others', authController.requireAuth, authController.requireSessionManagement, authController.revokeOtherSessions);
 router.patch('/profile', authController.requireAuth, authController.updateProfile);
 router.post('/password', authController.requireAuth, authController.changePassword);
 
