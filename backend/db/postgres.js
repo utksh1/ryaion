@@ -10,7 +10,7 @@ const isLocalDb =
 const pool = connectionString
     ? new Pool({
           connectionString,
-          ssl: isLocalDb ? false : { rejectUnauthorized: false },
+          ssl: isLocalDb ? false : { rejectUnauthorized: true },
           max: 10,
           idleTimeoutMillis: 30_000,
       })
@@ -29,7 +29,7 @@ async function initSchema() {
         return false;
     }
 
-    await pool.query(`
+    await pool.query(\`
         CREATE TABLE IF NOT EXISTS users (
             id TEXT PRIMARY KEY,
             email TEXT UNIQUE NOT NULL,
@@ -40,6 +40,22 @@ async function initSchema() {
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        CREATE TABLE IF NOT EXISTS auth_sessions (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            last_used_at TIMESTAMPTZ,
+            expires_at TIMESTAMPTZ NOT NULL,
+            revoked_at TIMESTAMPTZ,
+            user_agent TEXT,
+            ip_address TEXT
+        );
+
+        CREATE INDEX IF NOT EXISTS auth_sessions_user_active_idx
+            ON auth_sessions (user_id, expires_at)
+            WHERE revoked_at IS NULL;
 
         CREATE TABLE IF NOT EXISTS portfolios (
             user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -65,7 +81,7 @@ async function initSchema() {
             change_percent TEXT NOT NULL DEFAULT '0%',
             last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
-    `);
+    \`);
 
     return true;
 }
