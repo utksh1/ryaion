@@ -102,6 +102,10 @@ class LocalAuthController {
 
     getSession(): AuthSession | null {
         this.ensureStorageSync();
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem('ryaion.auth.users.v1');
+            localStorage.removeItem('ryaion.auth.session.v1');
+        }
         return readStoredSession();
     }
 
