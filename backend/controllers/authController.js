@@ -12,6 +12,16 @@ function getBearerToken(req) {
     return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
 }
 
+function requireSessionManagement(req, res, next) {
+    if (req.user?.role === 'demo') {
+        return res.status(403).json({
+            error: 'Device session management is unavailable for the shared demo account.',
+        });
+    }
+
+    return next();
+}
+
 async function requireAuth(req, res, next) {
     try {
         const result = await authService.authenticateToken(getBearerToken(req));
@@ -110,6 +120,7 @@ async function changePassword(req, res, next) {
 
 module.exports = {
     requireAuth,
+    requireSessionManagement,
     signUp,
     login,
     demoLogin,
