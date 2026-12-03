@@ -13,33 +13,18 @@ All authentication routes are under `/api/auth`.
 | POST | `/signup` | Public | `{ "email": string, "username"?: string, "password": string }` |
 | POST | `/login` | Public | `{ "email": string, "password": string }` |
 | POST | `/demo` | Public | No body required |
+| POST | `/refresh` | Bearer token | No body; rotates the current session token |
+| POST | `/logout` | Bearer token | No body; revokes the current token |
 | GET | `/me` | Bearer token | No body |
+| GET | `/sessions` | Bearer token | No body; lists active sessions |
+| DELETE | `/sessions/:sessionId` | Bearer token | Revokes one owned session |
+| POST | `/sessions/revoke-others` | Bearer token | Revokes all sessions except the current one |
 | PATCH | `/profile` | Bearer token | `{ "username": string }` |
 | POST | `/password` | Bearer token | `{ "currentPassword": string, "newPassword": string }` |
 
-Signup and login return:
+Signup, login, demo login, and refresh return a `user` and `session` object. The session contains `token`, `sessionId`, `userId`, `user`, `createdAt`, and `expiresAt`. Tokens are opaque random bearer values; only their SHA-256 hashes are stored in PostgreSQL. Sessions expire after 30 days. Refresh rotates the token and extends expiry. Logout and session-management endpoints revoke stored sessions.
 
-```json
-{
-  "user": {
-    "id": "user-id",
-    "email": "user@example.com",
-    "username": "username",
-    "role": "trader",
-    "createdAt": "ISO-8601 timestamp",
-    "updatedAt": "ISO-8601 timestamp"
-  },
-  "session": {
-    "token": "signed-token",
-    "userId": "user-id",
-    "user": {},
-    "createdAt": "ISO-8601 timestamp",
-    "expiresAt": "ISO-8601 timestamp"
-  }
-}
-```
-
-The `user` object inside `session` has the same fields as the top-level `user`. Authenticated requests send `Authorization: Bearer <token>`.
+New passwords require at least eight characters. Changing a password revokes all other active sessions while preserving the current session. Authenticated requests send `Authorization: Bearer <token>`.
 
 ## Portfolio
 
