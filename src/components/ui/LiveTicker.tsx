@@ -17,7 +17,7 @@ export const LiveTicker = () => {
             positive: s.change >= 0,
         })),
         {
-            text: source === 'supabase' ? 'MARKET: LIVE' : 'MARKET: SIMULATED',
+            text: source === 'simulated' ? 'MARKET: SIMULATED' : 'MARKET: LIVE',
             positive: null as boolean | null,
         },
         {

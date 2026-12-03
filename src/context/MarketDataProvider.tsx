@@ -17,7 +17,7 @@ export const MarketDataProvider = ({ children }: { children: ReactNode }) => {
         value: 50,
         trend: 'neutral',
     });
-    const [source, setSource] = useState<'supabase' | 'simulated'>('simulated');
+    const [source, setSource] = useState<'render' | 'supabase' | 'simulated'>('simulated');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [lastUpdated, setLastUpdated] = useState<string | null>(null);

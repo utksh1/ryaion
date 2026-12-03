@@ -1,3 +1,5 @@
+import { apiRequest, isApiConfigured } from '../lib/apiClient';
+
 export interface LocalUser {
     id: string;
     email: string;
@@ -40,7 +42,7 @@ type AuthListener = (session: AuthSession | null) => void;
 
 const USERS_STORAGE_KEY = 'ryaion.auth.users.v1';
 const SESSION_STORAGE_KEY = 'ryaion.auth.session.v1';
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function createId(): string {
@@ -65,14 +67,12 @@ async function hashPassword(password: string, salt: string): Promise<string> {
     if (typeof crypto !== 'undefined' && crypto.subtle) {
         const encoded = new TextEncoder().encode(payload);
         let digest = await crypto.subtle.digest('SHA-256', encoded);
-        // Stretch across rounds to slow brute-force checks
         for (let i = 0; i < 1000; i++) {
             digest = await crypto.subtle.digest('SHA-256', digest);
         }
         return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
     }
 
-    // Fallback hash for non-secure contexts without Web Crypto subtle
     let hash = 2166136261;
     for (let i = 0; i < payload.length; i++) {
         hash ^= payload.charCodeAt(i);
@@ -168,7 +168,13 @@ class LocalAuthController {
         }
     }
 
-    private createSession(user: LocalUser): AuthSession {
+    private persistSession(session: AuthSession): AuthSession {
+        writeStoredSession(session);
+        this.notify(session);
+        return session;
+    }
+
+    private createLocalSession(user: LocalUser): AuthSession {
         const now = Date.now();
         const session: AuthSession = {
             token: `${generateSalt()}.${createId()}`,
@@ -177,9 +183,7 @@ class LocalAuthController {
             createdAt: new Date(now).toISOString(),
             expiresAt: new Date(now + SESSION_TTL_MS).toISOString(),
         };
-        writeStoredSession(session);
-        this.notify(session);
-        return session;
+        return this.persistSession(session);
     }
 
     getSession(): AuthSession | null {
@@ -199,6 +203,22 @@ class LocalAuthController {
         };
     }
 
+    async refreshSession(): Promise<AuthSession | null> {
+        const current = this.getSession();
+        if (!current || !isApiConfigured) return current;
+
+        try {
+            const { user } = await apiRequest<{ user: LocalUser }>('/api/auth/me', {
+                token: current.token,
+            });
+            return this.persistSession({ ...current, user });
+        } catch {
+            writeStoredSession(null);
+            this.notify(null);
+            return null;
+        }
+    }
+
     async signUp(input: SignUpInput): Promise<AuthResult> {
         const email = input.email.trim().toLowerCase();
         const username = (input.username || email.split('@')[0] || 'Trader').trim();
@@ -212,6 +232,15 @@ class LocalAuthController {
         }
         if (password.length < 6) {
             throw new Error('Password must be at least 6 characters.');
+        }
+
+        if (isApiConfigured) {
+            const result = await apiRequest<AuthResult>('/api/auth/signup', {
+                method: 'POST',
+                body: { username, email, password },
+            });
+            this.persistSession(result.session);
+            return result;
         }
 
         const users = readUsers();
@@ -236,7 +265,7 @@ class LocalAuthController {
 
         writeUsers([...users, newRecord]);
         const user = toPublicUser(newRecord);
-        const session = this.createSession(user);
+        const session = this.createLocalSession(user);
         return { user, session };
     }
 
@@ -251,6 +280,15 @@ class LocalAuthController {
             throw new Error('Password is required.');
         }
 
+        if (isApiConfigured) {
+            const result = await apiRequest<AuthResult>('/api/auth/login', {
+                method: 'POST',
+                body: { email, password },
+            });
+            this.persistSession(result.session);
+            return result;
+        }
+
         const users = readUsers();
         const record = users.find((u) => u.email === email);
         if (!record) {
@@ -263,11 +301,19 @@ class LocalAuthController {
         }
 
         const user = toPublicUser(record);
-        const session = this.createSession(user);
+        const session = this.createLocalSession(user);
         return { user, session };
     }
 
     async signInDemo(): Promise<AuthResult> {
+        if (isApiConfigured) {
+            const result = await apiRequest<AuthResult>('/api/auth/demo', {
+                method: 'POST',
+            });
+            this.persistSession(result.session);
+            return result;
+        }
+
         const demoEmail = 'demo@ryaion.local';
         const users = readUsers();
         let record = users.find((u) => u.email === demoEmail);
@@ -290,7 +336,7 @@ class LocalAuthController {
         }
 
         const user = toPublicUser(record);
-        const session = this.createSession(user);
+        const session = this.createLocalSession(user);
         return { user, session };
     }
 
@@ -310,6 +356,16 @@ class LocalAuthController {
             throw new Error('Username must be at least 2 characters.');
         }
 
+        if (isApiConfigured) {
+            const { user } = await apiRequest<{ user: LocalUser }>('/api/auth/profile', {
+                method: 'PATCH',
+                body: { username },
+                token: session.token,
+            });
+            this.persistSession({ ...session, user });
+            return user;
+        }
+
         const users = readUsers();
         const idx = users.findIndex((u) => u.id === session.userId);
         if (idx === -1) {
@@ -325,12 +381,7 @@ class LocalAuthController {
         writeUsers(users);
 
         const publicUser = toPublicUser(updatedRecord);
-        const nextSession: AuthSession = {
-            ...session,
-            user: publicUser,
-        };
-        writeStoredSession(nextSession);
-        this.notify(nextSession);
+        this.persistSession({ ...session, user: publicUser });
         return publicUser;
     }
 
@@ -344,6 +395,15 @@ class LocalAuthController {
         }
         if (newPassword.length < 6) {
             throw new Error('New password must be at least 6 characters.');
+        }
+
+        if (isApiConfigured) {
+            await apiRequest('/api/auth/password', {
+                method: 'POST',
+                body: { currentPassword, newPassword },
+                token: session.token,
+            });
+            return;
         }
 
         const users = readUsers();

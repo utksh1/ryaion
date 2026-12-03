@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { GlassCard } from "../ui/GlassCard";
 import { CyberButton } from "../ui/CyberButton";
 import { TrendingUp, Wallet, DollarSign, History, Plus, AlertCircle } from "lucide-react";
@@ -8,7 +8,7 @@ import { useMarketData } from "../../context/marketDataContext";
 import { portfolioController, type PortfolioState } from "../../controllers/portfolioController";
 
 export const PortfolioVault = () => {
-    const { user } = useAuth();
+    const { user, session } = useAuth();
     const { stocks } = useMarketData();
     const [portfolio, setPortfolio] = useState<PortfolioState>(() =>
         portfolioController.getPortfolio(user?.id)
@@ -17,6 +17,20 @@ export const PortfolioVault = () => {
     const [orderSymbol, setOrderSymbol] = useState("RELIANCE");
     const [orderQty, setOrderQty] = useState("10");
     const [tradeError, setTradeError] = useState<string | null>(null);
+
+    useEffect(() => {
+        let active = true;
+        if (!session?.token) return;
+        portfolioController
+            .loadPortfolio(user?.id, session.token)
+            .then((remote) => {
+                if (active) setPortfolio(remote);
+            })
+            .catch((err) => console.warn("Portfolio sync failed:", err));
+        return () => {
+            active = false;
+        };
+    }, [user?.id, session?.token]);
 
     const priceMap = new Map(stocks.map((s) => [s.symbol, s.price]));
 
@@ -30,7 +44,7 @@ export const PortfolioVault = () => {
     const totalPnL = currentValue - totalInvested;
     const pnlPercent = totalInvested > 0 ? (totalPnL / totalInvested) * 100 : 0;
 
-    const handleTrade = (symbol: string, side: 'BUY' | 'SELL', qty: number) => {
+    const handleTrade = async (symbol: string, side: 'BUY' | 'SELL', qty: number) => {
         setTradeError(null);
         const price = priceMap.get(symbol) ?? enrichedHoldings.find((h) => h.symbol === symbol)?.ltp ?? 0;
         if (!price) {
@@ -38,8 +52,9 @@ export const PortfolioVault = () => {
             return;
         }
         try {
-            const next = portfolioController.executeTrade({
+            const next = await portfolioController.executeTradeAsync({
                 userId: user?.id,
+                token: session?.token,
                 symbol,
                 side,
                 qty,
@@ -53,7 +68,7 @@ export const PortfolioVault = () => {
 
     const handleCustomOrder = (side: 'BUY' | 'SELL') => {
         const qty = parseInt(orderQty, 10);
-        handleTrade(orderSymbol, side, Number.isFinite(qty) ? qty : 0);
+        void handleTrade(orderSymbol, side, Number.isFinite(qty) ? qty : 0);
     };
 
     return (

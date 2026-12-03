@@ -7,7 +7,7 @@ export interface MarketDataContextValue {
     gainers: LiveStockData[];
     losers: LiveStockData[];
     sentiment: MarketSentiment;
-    source: 'supabase' | 'simulated';
+    source: 'render' | 'supabase' | 'simulated';
     loading: boolean;
     error: string | null;
     lastUpdated: string | null;

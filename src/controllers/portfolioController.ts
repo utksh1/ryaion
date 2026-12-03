@@ -1,3 +1,5 @@
+import { apiRequest, isApiConfigured } from '../lib/apiClient';
+
 export interface PortfolioHolding {
     symbol: string;
     qty: number;
@@ -22,6 +24,7 @@ export interface PortfolioState {
 
 export interface TradeInput {
     userId?: string;
+    token?: string;
     symbol: string;
     side: 'BUY' | 'SELL';
     qty: number;
@@ -44,33 +47,9 @@ function createInitialPortfolio(): PortfolioState {
             { symbol: 'HDFCBANK', qty: 50, avgPrice: 1600 },
         ],
         history: [
-            {
-                id: 'seed-1',
-                symbol: 'RELIANCE',
-                side: 'BUY',
-                qty: 25,
-                price: 2450,
-                total: 61250,
-                timestamp: now,
-            },
-            {
-                id: 'seed-2',
-                symbol: 'ZOMATO',
-                side: 'BUY',
-                qty: 1000,
-                price: 110,
-                total: 110000,
-                timestamp: now,
-            },
-            {
-                id: 'seed-3',
-                symbol: 'HDFCBANK',
-                side: 'BUY',
-                qty: 50,
-                price: 1600,
-                total: 80000,
-                timestamp: now,
-            },
+            { id: 'seed-1', symbol: 'RELIANCE', side: 'BUY', qty: 25, price: 2450, total: 61250, timestamp: now },
+            { id: 'seed-2', symbol: 'ZOMATO', side: 'BUY', qty: 1000, price: 110, total: 110000, timestamp: now },
+            { id: 'seed-3', symbol: 'HDFCBANK', side: 'BUY', qty: 50, price: 1600, total: 80000, timestamp: now },
         ],
     };
 }
@@ -106,6 +85,14 @@ class LocalPortfolioController {
         }
     }
 
+    async loadPortfolio(userId?: string, token?: string): Promise<PortfolioState> {
+        if (isApiConfigured && token) {
+            const remote = await apiRequest<PortfolioState>('/api/portfolio', { token });
+            return savePortfolio(remote, userId);
+        }
+        return this.getPortfolio(userId);
+    }
+
     executeTrade(input: TradeInput): PortfolioState {
         const symbol = input.symbol.trim().toUpperCase();
         const qty = Math.floor(input.qty);
@@ -130,7 +117,9 @@ class LocalPortfolioController {
 
         if (input.side === 'BUY') {
             if (total > nextCash) {
-                throw new Error(`Insufficient cash balance (need ₹${total.toLocaleString()}, available ₹${nextCash.toLocaleString()}).`);
+                throw new Error(
+                    `Insufficient cash balance (need ₹${total.toLocaleString()}, available ₹${nextCash.toLocaleString()}).`
+                );
             }
             nextCash = Number((nextCash - total).toFixed(2));
             if (existingIndex >= 0) {
@@ -179,8 +168,36 @@ class LocalPortfolioController {
         );
     }
 
+    async executeTradeAsync(input: TradeInput): Promise<PortfolioState> {
+        if (isApiConfigured && input.token) {
+            const remote = await apiRequest<PortfolioState>('/api/portfolio/trade', {
+                method: 'POST',
+                token: input.token,
+                body: {
+                    symbol: input.symbol,
+                    side: input.side,
+                    qty: input.qty,
+                    price: input.price,
+                },
+            });
+            return savePortfolio(remote, input.userId);
+        }
+        return this.executeTrade(input);
+    }
+
     resetPortfolio(userId?: string): PortfolioState {
         return savePortfolio(createInitialPortfolio(), userId);
+    }
+
+    async resetPortfolioAsync(userId?: string, token?: string): Promise<PortfolioState> {
+        if (isApiConfigured && token) {
+            const remote = await apiRequest<PortfolioState>('/api/portfolio/reset', {
+                method: 'POST',
+                token,
+            });
+            return savePortfolio(remote, userId);
+        }
+        return this.resetPortfolio(userId);
     }
 }
 

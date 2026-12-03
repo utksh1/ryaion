@@ -1,13 +1,14 @@
 {
   "name": "ryaion-market-data-mcp",
   "version": "1.0.0",
-  "description": "MCP server for live Indian stock market data",
-  "main": "index.js",
+  "description": "Ryaion backend HTTP API & MCP server for live Indian stock market data",
+  "main": "server.js",
   "bin": {
     "ryaion-market-data": "./index.js"
   },
   "scripts": {
-    "start": "node index.js",
+    "start": "node server.js",
+    "mcp": "node index.js",
     "test": "echo \"Test not configured\""
   },
   "keywords": [
@@ -23,7 +24,10 @@
     "@modelcontextprotocol/sdk": "^1.0.0",
     "@supabase/supabase-js": "^2.93.1",
     "cheerio": "^1.0.0",
+    "cors": "^2.8.6",
     "dotenv": "^17.2.3",
-    "node-fetch": "^2.7.0"
+    "express": "^5.2.1",
+    "node-fetch": "^2.7.0",
+    "pg": "^8.20.0"
   }
 }

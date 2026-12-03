@@ -11,7 +11,7 @@ interface SettingsViewProps {
 }
 
 export const SettingsView = ({ onBack }: SettingsViewProps) => {
-    const { user, updateProfile, changePassword, signOut } = useAuth();
+    const { user, session, updateProfile, changePassword, signOut } = useAuth();
     const { source, refreshIntervalMs, setRefreshIntervalMs, refresh, lastUpdated } = useMarketData();
 
     const [username, setUsername] = useState(user?.username ?? "");
@@ -53,8 +53,8 @@ export const SettingsView = ({ onBack }: SettingsViewProps) => {
         }
     };
 
-    const handleResetPortfolio = () => {
-        portfolioController.resetPortfolio(user?.id);
+    const handleResetPortfolio = async () => {
+        await portfolioController.resetPortfolioAsync(user?.id, session?.token);
         setPortfolioResetDone(true);
         setTimeout(() => setPortfolioResetDone(false), 2500);
     };
@@ -179,7 +179,7 @@ export const SettingsView = ({ onBack }: SettingsViewProps) => {
                                 Market Feed & Vault Storage
                             </h3>
                             <p className="text-xs font-mono text-gray-400 mt-1">
-                                SOURCE: <span className="text-white">{source === 'supabase' ? 'SUPABASE LIVE DB' : 'LOCAL SIMULATED FEED'}</span>
+                                SOURCE: <span className="text-white">{source === 'render' ? 'RENDER POSTGRES API' : source === 'supabase' ? 'SUPABASE LIVE DB' : 'LOCAL SIMULATED FEED'}</span>
                                 {lastUpdated ? ` • LAST SYNC: ${new Date(lastUpdated).toLocaleTimeString('en-IN')}` : ''}
                             </p>
                         </div>
@@ -188,7 +188,7 @@ export const SettingsView = ({ onBack }: SettingsViewProps) => {
                                 <RefreshCw className="w-4 h-4" />
                                 Sync Now
                             </CyberButton>
-                            <CyberButton variant="ghost" className="border border-white/10" onClick={handleResetPortfolio}>
+                            <CyberButton variant="ghost" className="border border-white/10" onClick={() => void handleResetPortfolio()}>
                                 <RotateCcw className="w-4 h-4" />
                                 {portfolioResetDone ? 'Vault Reset!' : 'Reset Demo Vault'}
                             </CyberButton>

@@ -12,6 +12,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const [isLoading, setIsLoading] = useState(false);
 
     useEffect(() => {
+        void authController.refreshSession();
         return authController.subscribe((nextSession) => {
             setSession(nextSession);
         });

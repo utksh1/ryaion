@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabaseClient';
+import { apiRequest, isApiConfigured } from '../lib/apiClient';
 import { MOCK_STOCKS } from '../data/mockMarketData';
 
 export interface LiveStockData {
@@ -32,7 +33,7 @@ export interface MarketSnapshot {
     stocks: LiveStockData[];
     indices: MarketIndex[];
     sentiment: MarketSentiment;
-    source: 'supabase' | 'simulated';
+    source: 'render' | 'supabase' | 'simulated';
     lastUpdated: string;
 }
 
@@ -250,6 +251,17 @@ export function calculateMarketSentiment(stocks: LiveStockData[]): MarketSentime
 
 export async function fetchMarketSnapshot(): Promise<MarketSnapshot> {
     const now = new Date().toISOString();
+
+    if (isApiConfigured) {
+        try {
+            const remote = await apiRequest<MarketSnapshot>('/api/market/snapshot');
+            if (Array.isArray(remote.stocks) && remote.stocks.length > 0) {
+                return remote;
+            }
+        } catch (err) {
+            console.warn('Render backend snapshot failed, falling back:', err);
+        }
+    }
 
     if (supabase) {
         try {

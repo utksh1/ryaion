@@ -122,7 +122,7 @@ export const AppLayout = ({ children, activeTab, onNavigate }: AppLayoutProps) =
                         ) : (
                             <div className="flex items-center gap-2">
                                 <span className="hidden lg:inline-block px-3 py-1.5 bg-white/5 rounded-full border border-white/5 text-[9px] font-bold font-mono text-white/40 tracking-[0.2em]">
-                                    FEED: {source === 'supabase' ? 'LIVE' : 'SIMULATED'}
+                                    FEED: {source === 'simulated' ? 'SIMULATED' : 'LIVE'}
                                 </span>
                                 <button
                                     type="button"
