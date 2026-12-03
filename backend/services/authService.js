@@ -138,20 +138,20 @@ async function signUp(input = {}, metadata = {}) {
     if (username.length < 2) throw new AppError('Username must be at least 2 characters.', 400);
     if (password.length < 8) throw new AppError('Password must be at least 8 characters.', 400);
 
-    const existing = await query('SELECT id FROM users WHERE email = $1 LIMIT 1', [email]);
-    if (existing.rows.length > 0) {
-        throw new AppError('An account with this email already exists.', 409);
-    }
-
     const id = crypto.randomUUID();
     const salt = crypto.randomBytes(16).toString('hex');
     const passwordHash = hashPassword(password, salt);
     const { rows } = await query(
         `INSERT INTO users (id, email, username, role, password_hash, salt)
          VALUES ($1, $2, $3, 'trader', $4, $5)
+         ON CONFLICT (email) DO NOTHING
          RETURNING *`,
         [id, email, username, passwordHash, salt]
     );
+
+    if (!rows[0]) {
+        throw new AppError('An account with this email already exists.', 409);
+    }
 
     return issueSession(rows[0], metadata);
 }
