@@ -22,12 +22,15 @@ const TRACKED_SYMBOLS = [
 const TRACKED_INDICES = ['NIFTY50', 'SENSEX'];
 
 async function syncMarketData() {
-    console.log(`[${new Date().toISOString()}] Starting market data sync...`);
+    if (!supabase) {
+        throw new Error('Supabase client is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in backend/.env.');
+    }
+    console.info(`[${new Date().toISOString()}] Starting market data sync...`);
 
     // 1. Sync Indices
     for (const indexName of TRACKED_INDICES) {
         try {
-            console.log(`Fetching index: ${indexName}...`);
+            console.info(`Fetching index: ${indexName}...`);
             const data = await fetchMarketIndex(indexName);
 
             if (data.error) {
@@ -47,7 +50,7 @@ async function syncMarketData() {
                 }, { onConflict: 'symbol' }); // Assumption: 'symbol' is the unique key
 
             if (error) console.error(`Supabase error for ${indexName}:`, error.message);
-            else console.log(`Updated ${indexName}: ${data.value}`);
+            else console.info(`Updated ${indexName}: ${data.value}`);
 
         } catch (err) {
             console.error(`Unexpected error for ${indexName}:`, err);
@@ -57,7 +60,7 @@ async function syncMarketData() {
     // 2. Sync Stocks
     for (const symbol of TRACKED_SYMBOLS) {
         try {
-            console.log(`Fetching stock: ${symbol}...`);
+            console.info(`Fetching stock: ${symbol}...`);
             const data = await fetchStockPrice(symbol);
 
             if (data.error) {
@@ -78,14 +81,14 @@ async function syncMarketData() {
                 }, { onConflict: 'symbol' });
 
             if (error) console.error(`Supabase error for ${symbol}:`, error.message);
-            else console.log(`Updated ${symbol}: ${data.price}`);
+            else console.info(`Updated ${symbol}: ${data.price}`);
 
         } catch (err) {
             console.error(`Unexpected error for ${symbol}:`, err);
         }
     }
 
-    console.log(`[${new Date().toISOString()}] Sync complete.`);
+    console.info(`[${new Date().toISOString()}] Sync complete.`);
 }
 
 // Run immediately if called directly

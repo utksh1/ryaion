@@ -36,7 +36,7 @@ async function fetchStockPrice(symbol: string) {
         const priceText = priceElement.attr('data-last-price') || $('div.YMlKec.fxKbKc').first().text();
         const changeElement = $('div.JwB6zf');
         const changeText = changeElement.first().text() || '';
-        const changeMatch = changeText.match(/([\+\-]?[\d,\.]+)\s*\(([\+\-]?[\d\.]+%)\)/);
+        const changeMatch = changeText.match(/([+-]?[\d,.]+)\s*\(([+-]?[\d.]+%)\)/);
 
         const price = parseFloat(priceText.replace(/[₹,]/g, '')) || 0;
 
@@ -77,7 +77,7 @@ async function fetchMarketIndex(indexName: string) {
         const price = $('div.YMlKec.fxKbKc').first().text();
         const changeElement = $('div.JwB6zf');
         const changeText = changeElement.first().text() || '';
-        const changeMatch = changeText.match(/([\+\-]?[\d,\.]+)\s*\(([\+\-]?[\d\.]+%)\)/);
+        const changeMatch = changeText.match(/([+-]?[\d,.]+)\s*\(([+-]?[\d.]+%)\)/);
 
         return {
             symbol: cleanIndex,

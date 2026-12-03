@@ -8,9 +8,12 @@
   --color-obsidian-black: #050508;
   --color-cyber-gray: #0a0a0f;
 
-  /* Legacy aliases for compatibility */
-  --color-sangria-red: #6968A6;
-  --color-market-green: #CF9893;
+  /* Semantic Market & Legacy Aliases */
+  --color-sangria-red: #A42420;
+  --color-market-green: #00FFC2;
+  --color-market-red: #F87171;
+
+  --blur-24: 24px;
 
   --font-bricolage: "Bricolage Grotesque", sans-serif;
   --font-plus-jakarta: "Plus Jakarta Sans", sans-serif;

@@ -1,35 +1,14 @@
-import { useEffect, useState } from "react";
-import { fetchAllStocks, type LiveStockData } from "../../services/marketDataService";
 import { StockCard } from "./StockCard";
 import { motion } from "framer-motion";
+import { useMarketData } from "../../context/marketDataContext";
 
-export const NeuralGrid = () => {
-    const [stocks, setStocks] = useState<LiveStockData[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+interface NeuralGridProps {
+    filter?: 'all' | 'gainers' | 'losers';
+    onSelectStock?: (symbol: string) => void;
+}
 
-    useEffect(() => {
-        const loadStocks = async () => {
-            try {
-                const data = await fetchAllStocks();
-                if (data.length > 0) {
-                    setStocks(data);
-                    setError(null);
-                } else {
-                    setError('No stock data available');
-                }
-            } catch (err) {
-                setError('Failed to load stocks');
-                console.error(err);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        loadStocks();
-        const interval = setInterval(loadStocks, 30000);
-        return () => clearInterval(interval);
-    }, []);
+export const NeuralGrid = ({ filter = 'all', onSelectStock }: NeuralGridProps) => {
+    const { stocks, loading, error } = useMarketData();
 
     if (loading) {
         return (
@@ -41,38 +20,51 @@ export const NeuralGrid = () => {
         );
     }
 
-    if (error || stocks.length === 0) {
+    const filteredStocks = stocks.filter((stock) => {
+        if (filter === 'gainers') return stock.changePercent >= 0;
+        if (filter === 'losers') return stock.changePercent < 0;
+        return true;
+    });
+
+    if (error || filteredStocks.length === 0) {
         return (
-            <div className="text-center py-12 text-gray-500">
-                <p>{error || 'No data available'}</p>
-                <p className="text-xs mt-2">Retrying in 30 seconds...</p>
+            <div className="text-center py-12 text-gray-500 border border-white/5 rounded-xl bg-white/[0.02]">
+                <p>{error || 'No stocks match the current filter'}</p>
             </div>
         );
     }
 
     return (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {stocks.map((stock, i) => (
+            {filteredStocks.map((stock, i) => (
                 <motion.div
                     key={stock.symbol}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.05 }}
+                    transition={{ delay: Math.min(i * 0.04, 0.3) }}
                 >
-                    <StockCard stock={{
-                        id: stock.symbol,
-                        symbol: stock.symbol,
-                        name: stock.name,
-                        price: stock.price,
-                        change: stock.change,
-                        changePercent: stock.changePercent,
-                        sentiment: stock.changePercent > 1.5 ? 'hype' :
-                            stock.changePercent > 0.5 ? 'fomo' :
-                                stock.changePercent > -0.5 ? 'neutral' : 'panic',
-                        aura: Math.min(100, Math.max(10, 50 + stock.changePercent * 15)),
-                        marketCap: '-',
-                        volume: stock.volume
-                    }} />
+                    <StockCard
+                        onSelect={onSelectStock}
+                        stock={{
+                            id: stock.symbol,
+                            symbol: stock.symbol,
+                            name: stock.name,
+                            price: stock.price,
+                            change: stock.change,
+                            changePercent: stock.changePercent,
+                            sentiment:
+                                stock.changePercent > 1.5
+                                    ? 'hype'
+                                    : stock.changePercent > 0.5
+                                      ? 'fomo'
+                                      : stock.changePercent > -0.5
+                                        ? 'neutral'
+                                        : 'panic',
+                            aura: Math.round(Math.min(100, Math.max(10, 50 + stock.changePercent * 15))),
+                            marketCap: stock.marketCap,
+                            volume: stock.volume,
+                        }}
+                    />
                 </motion.div>
             ))}
         </div>

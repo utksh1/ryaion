@@ -1,14 +1,16 @@
-
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-if (!supabaseUrl || !supabaseAnonKey || supabaseUrl === 'YOUR_SUPABASE_URL_HERE') {
-    console.error('CRITICAL: Supabase URL or Anon Key is missing or using placeholders. The application will not function correctly. Please check your .env file.');
-}
-
-export const supabase = createClient(
-    supabaseUrl || 'https://placeholder.supabase.co',
-    supabaseAnonKey || 'placeholder'
+export const isSupabaseConfigured = Boolean(
+    supabaseUrl &&
+    supabaseAnonKey &&
+    supabaseUrl !== 'YOUR_SUPABASE_URL_HERE' &&
+    supabaseAnonKey !== 'YOUR_SUPABASE_ANON_KEY_HERE' &&
+    /^https?:\/\//.test(supabaseUrl)
 );
+
+export const supabase: SupabaseClient | null = isSupabaseConfigured
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : null;

@@ -1,15 +1,15 @@
-// OpenRouter API Configuration
+import { fetchLiveStock, fetchMarketSnapshot, getMarketContext } from './marketDataService';
+
 const OPENROUTER_API_KEY = import.meta.env.VITE_OPENROUTER_API_KEY ?? '';
 const MODEL = 'xiaomi/mimo-v2-flash:free';
 const API_URL = 'https://openrouter.ai/api/v1/chat/completions';
-
-import { getMarketContext } from './marketDataService';
 
 export interface OracleAnalysis {
     verdict: 'BUY' | 'SELL' | 'WATCH';
     riskScore: 'LOW' | 'MED' | 'HIGH';
     summary: string;
     signals: string[];
+    mode?: 'ai' | 'local';
 }
 
 export interface ChatMessage {
@@ -17,27 +17,90 @@ export interface ChatMessage {
     content: string;
 }
 
-// Generic chat completion
-export const chatWithAI = async (messages: ChatMessage[]): Promise<string> => {
+async function buildLocalStockAnalysis(symbol: string): Promise<OracleAnalysis> {
+    const cleanSymbol = symbol.trim().toUpperCase();
+    const stock = await fetchLiveStock(cleanSymbol);
+
+    if (!stock) {
+        return {
+            verdict: 'WATCH',
+            riskScore: 'MED',
+            summary: `${cleanSymbol} is not in the active NSE watchlist. Monitor liquidity, quarterly earnings momentum, and sector relative strength before taking a position.`,
+            signals: [
+                'Symbol outside primary tracked basket',
+                'Wait for volume confirmation on NSE',
+                'Verify institutional delivery percentage',
+            ],
+            mode: 'local',
+        };
+    }
+
+    const absMove = Math.abs(stock.changePercent);
+    const verdict: OracleAnalysis['verdict'] =
+        stock.changePercent >= 1 ? 'BUY' : stock.changePercent <= -1 ? 'SELL' : 'WATCH';
+    const riskScore: OracleAnalysis['riskScore'] =
+        stock.pe < 0 || stock.pe > 60 || absMove >= 2.5
+            ? 'HIGH'
+            : absMove >= 1
+              ? 'MED'
+              : 'LOW';
+
+    const direction = stock.change >= 0 ? 'upward momentum' : 'selling pressure';
+    return {
+        verdict,
+        riskScore,
+        summary: `${stock.name} (${stock.symbol}) trades at ₹${stock.price.toLocaleString()} (${stock.change >= 0 ? '+' : ''}${stock.changePercent.toFixed(2)}%), showing ${direction} with a P/E of ${stock.pe} and intraday volume of ${stock.volume}.`,
+        signals: [
+            `Intraday range: ₹${stock.low.toLocaleString()} – ₹${stock.high.toLocaleString()}`,
+            `Valuation multiple: ${stock.pe > 0 ? `${stock.pe}x P/E` : 'Negative earnings multiple'}`,
+            `Market Cap: ${stock.marketCap} | Volume: ${stock.volume}`,
+        ],
+        mode: 'local',
+    };
+}
+
+async function buildLocalChatReply(question: string): Promise<string> {
+    const snapshot = await fetchMarketSnapshot();
+    const upper = question.toUpperCase();
+    const mentioned = snapshot.stocks.find((s) => upper.includes(s.symbol));
+
+    if (mentioned) {
+        const sign = mentioned.change >= 0 ? '+' : '';
+        return `${mentioned.name} (${mentioned.symbol}) is currently at ₹${mentioned.price.toLocaleString()} (${sign}${mentioned.changePercent.toFixed(2)}%) with ${mentioned.volume} volume. Overall sentiment is ${snapshot.sentiment.label.toLowerCase()}.`;
+    }
+
+    const nifty = snapshot.indices.find((i) => i.name === 'NIFTY50');
+    const topGainer = [...snapshot.stocks].sort((a, b) => b.changePercent - a.changePercent)[0];
+    const niftyText = nifty
+        ? `NIFTY50 is at ${nifty.value.toLocaleString()} (${nifty.change >= 0 ? '+' : ''}${nifty.changePercent.toFixed(2)}%). `
+        : '';
+    const gainerText = topGainer
+        ? `Leading mover is ${topGainer.symbol} at ₹${topGainer.price.toLocaleString()} (${topGainer.change >= 0 ? '+' : ''}${topGainer.changePercent.toFixed(2)}%).`
+        : '';
+
+    return `${niftyText}Market sentiment reads ${snapshot.sentiment.label}. ${gainerText} (Local market intelligence mode — set VITE_OPENROUTER_API_KEY for LLM responses.)`;
+}
+
+export const chatWithAI = async (messages: ChatMessage[]): Promise<string | null> => {
     if (!OPENROUTER_API_KEY) {
-        return "OpenRouter API key is not configured. Set VITE_OPENROUTER_API_KEY in your environment.";
+        return null;
     }
 
     try {
         const response = await fetch(API_URL, {
             method: 'POST',
             headers: {
-                'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
+                Authorization: `Bearer ${OPENROUTER_API_KEY}`,
                 'Content-Type': 'application/json',
-                'HTTP-Referer': window.location.origin,
-                'X-Title': 'Ryaion Finance'
+                'HTTP-Referer': typeof window !== 'undefined' ? window.location.origin : '',
+                'X-Title': 'Ryaion Finance',
             },
             body: JSON.stringify({
                 model: MODEL,
-                messages: messages,
+                messages,
                 max_tokens: 500,
-                temperature: 0.7
-            })
+                temperature: 0.7,
+            }),
         });
 
         if (!response.ok) {
@@ -45,18 +108,20 @@ export const chatWithAI = async (messages: ChatMessage[]): Promise<string> => {
         }
 
         const data = await response.json();
-        return data.choices[0]?.message?.content || 'No response from AI.';
+        return data.choices?.[0]?.message?.content ?? null;
     } catch (error) {
-        console.error('AI Chat Error:', error);
-        return "Connection issue. Please try again.";
+        console.warn('AI Chat request failed, using local fallback:', error);
+        return null;
     }
 };
 
-// Stock Analysis via AI Oracle with live market data
 export const analyzeStock = async (symbol: string): Promise<OracleAnalysis> => {
-    // Get live market context
-    const marketContext = await getMarketContext();
+    const cleanSymbol = symbol.trim().toUpperCase();
+    if (!OPENROUTER_API_KEY) {
+        return buildLocalStockAnalysis(cleanSymbol);
+    }
 
+    const marketContext = await getMarketContext();
     const systemPrompt = `You are Rya, a professional financial analyst AI specializing in Indian equities. Your analysis is data-driven, concise, and actionable.
 
 ${marketContext}
@@ -69,7 +134,7 @@ Rules:
 - Provide clear, actionable insights
 - Reference the live market data provided above when relevant`;
 
-    const userPrompt = `Analyze the Indian stock ${symbol}. Consider the current market conditions. Respond ONLY with valid JSON in this exact format:
+    const userPrompt = `Analyze the Indian stock ${cleanSymbol}. Consider the current market conditions. Respond ONLY with valid JSON in this exact format:
 {
   "verdict": "BUY" or "SELL" or "WATCH",
   "riskScore": "LOW" or "MED" or "HIGH",
@@ -77,13 +142,16 @@ Rules:
   "signals": ["Signal 1", "Signal 2", "Signal 3"]
 }`;
 
-    try {
-        const response = await chatWithAI([
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt }
-        ]);
+    const response = await chatWithAI([
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+    ]);
 
-        // Try to parse JSON from response
+    if (!response) {
+        return buildLocalStockAnalysis(cleanSymbol);
+    }
+
+    try {
         const jsonMatch = response.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
             const parsed = JSON.parse(jsonMatch[0]);
@@ -91,33 +159,23 @@ Rules:
                 verdict: parsed.verdict || 'WATCH',
                 riskScore: parsed.riskScore || 'MED',
                 summary: parsed.summary || 'Analysis unavailable.',
-                signals: parsed.signals || []
+                signals: Array.isArray(parsed.signals) ? parsed.signals : [],
+                mode: 'ai',
             };
         }
-
-        // Fallback if JSON parsing fails
-        return {
-            verdict: 'WATCH',
-            riskScore: 'MED',
-            summary: response.slice(0, 200),
-            signals: ['Analysis format error - showing raw response']
-        };
     } catch (error) {
-        console.error('Stock analysis error:', error);
-        return {
-            verdict: 'WATCH',
-            riskScore: 'HIGH',
-            summary: 'Unable to analyze this stock at the moment. Please try again.',
-            signals: ['API connection issue']
-        };
+        console.warn('Stock analysis JSON parse failed, using local fallback:', error);
     }
+
+    return buildLocalStockAnalysis(cleanSymbol);
 };
 
-// Conversational AI for Ask Rya with live market context
 export const askRya = async (question: string, context: ChatMessage[] = []): Promise<string> => {
-    // Get live market context
-    const marketContext = await getMarketContext();
+    if (!OPENROUTER_API_KEY) {
+        return buildLocalChatReply(question);
+    }
 
+    const marketContext = await getMarketContext();
     const systemPrompt = `You are Rya, a professional financial advisor AI for Ryaion, an Indian stock market intelligence platform.
 
 ${marketContext}
@@ -128,22 +186,14 @@ Your communication style:
 - No emojis or casual slang
 - Concise responses (2-4 sentences unless explaining complex concepts)
 - Use proper financial terminology
-- Reference the live market data above when answering questions about current prices or market conditions
-
-Your expertise:
-- Indian equity markets (NSE, BSE)
-- SEBI regulations and compliance
-- IPO analysis and market trends
-- Portfolio strategy and risk assessment
-- Sectoral analysis and economic indicators
-
-Always provide context-aware, actionable insights using the real-time market data provided.`;
+- Reference the live market data above when answering questions about current prices or market conditions`;
 
     const messages: ChatMessage[] = [
         { role: 'system', content: systemPrompt },
         ...context.slice(-6),
-        { role: 'user', content: question }
+        { role: 'user', content: question },
     ];
 
-    return chatWithAI(messages);
+    const reply = await chatWithAI(messages);
+    return reply ?? buildLocalChatReply(question);
 };

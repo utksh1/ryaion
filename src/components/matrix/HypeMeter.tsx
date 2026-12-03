@@ -1,38 +1,15 @@
-import { useEffect, useState } from "react";
 import { GlassCard } from "../ui/GlassCard";
 import { cn } from "../../lib/utils";
 import { motion } from "framer-motion";
-import { fetchAllStocks, calculateMarketSentiment } from "../../services/marketDataService";
+import { useMarketData } from "../../context/marketDataContext";
 
 export const HypeMeter = () => {
-    const [sentiment, setSentiment] = useState({
-        label: "LOADING...",
-        value: 50,
-        trend: 'neutral' as 'bullish' | 'bearish' | 'neutral'
-    });
-
-    useEffect(() => {
-        const updateSentiment = async () => {
-            try {
-                const stocks = await fetchAllStocks();
-                if (stocks.length > 0) {
-                    const newSentiment = calculateMarketSentiment(stocks);
-                    setSentiment(newSentiment);
-                }
-            } catch (error) {
-                console.error('Sentiment error:', error);
-            }
-        };
-
-        updateSentiment();
-        const interval = setInterval(updateSentiment, 30000);
-        return () => clearInterval(interval);
-    }, []);
+    const { sentiment } = useMarketData();
 
     const colorMap = {
         bullish: { text: "text-dusty-rose", bar: "bg-dusty-rose" },
         bearish: { text: "text-deep-teal", bar: "bg-deep-teal" },
-        neutral: { text: "text-lavender", bar: "bg-lavender" }
+        neutral: { text: "text-lavender", bar: "bg-lavender" },
     };
 
     const colors = colorMap[sentiment.trend];
@@ -48,20 +25,18 @@ export const HypeMeter = () => {
                 {sentiment.label}
             </div>
 
-            {/* Meter Bar */}
             <div className="h-4 bg-white/5 rounded-full overflow-hidden relative">
                 <motion.div
                     className={cn("h-full relative", colors.bar)}
                     initial={{ width: 0 }}
                     animate={{ width: `${sentiment.value}%` }}
-                    transition={{ duration: 1.5, ease: "easeOut" }}
+                    transition={{ duration: 1.2, ease: "easeOut" }}
                 >
                     <div className="absolute right-0 top-0 bottom-0 w-1 bg-white/50 shadow-[0_0_10px_white]" />
                 </motion.div>
 
-                {/* Ticks */}
                 <div className="absolute inset-0 flex justify-between px-1">
-                    {[0, 25, 50, 75, 100].map(tick => (
+                    {[0, 25, 50, 75, 100].map((tick) => (
                         <div key={tick} className="h-full w-[1px] bg-black/20" />
                     ))}
                 </div>

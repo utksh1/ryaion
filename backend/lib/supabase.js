@@ -7,12 +7,14 @@ if (!supabaseUrl || !supabaseServiceKey) {
     console.warn('Supabase URL or Service Role Key is missing. Please check your .env file.');
 }
 
-// Initialize Supabase client with Service Role Key for backend admin access
-const supabase = createClient(supabaseUrl, supabaseServiceKey, {
-    auth: {
-        autoRefreshToken: false,
-        persistSession: false
-    }
-});
+// Initialize Supabase client with Service Role Key only when configured
+const supabase = supabaseUrl && supabaseServiceKey
+    ? createClient(supabaseUrl, supabaseServiceKey, {
+        auth: {
+            autoRefreshToken: false,
+            persistSession: false
+        }
+    })
+    : null;
 
 module.exports = { supabase };
