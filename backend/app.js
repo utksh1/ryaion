@@ -9,6 +9,10 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
 
 function createApp() {
     const app = express();
+    const trustProxy = process.env.TRUST_PROXY;
+    if (trustProxy) {
+        app.set('trust proxy', trustProxy === 'true' ? 1 : Number(trustProxy));
+    }
 
     app.use(
         cors({

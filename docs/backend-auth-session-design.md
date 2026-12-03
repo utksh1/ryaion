@@ -48,7 +48,7 @@ The runtime schema initializer creates `auth_sessions` and its active-session in
 
 ## Request throttling
 
-Signup, login, and demo-login requests are limited to ten attempts per IP per 15-minute window. Session refresh is limited to thirty attempts per IP per 15-minute window. The current limiter uses an in-memory store, so limits are per backend process and reset on restart. Multi-instance production deployments must use a shared rate-limit store.
+Signup, login, and demo-login requests are limited to ten attempts per IP per 15-minute window. Session refresh is limited to thirty attempts per IP per 15-minute window. The current limiter uses an in-memory store, so limits are per backend process and reset on restart. Multi-instance production deployments must use a shared rate-limit store. When deployed behind a trusted reverse proxy, configure `TRUST_PROXY` to the exact proxy hop count so rate limiting and device IP metadata use the client address; do not enable proxy trust when the service is directly exposed to untrusted clients.
 
 ## Operational follow-ups
 
