@@ -3,6 +3,32 @@ const assert = require('node:assert/strict');
 const AppError = require('../lib/AppError');
 const { executeTrade } = require('../services/portfolioService');
 
+process.env.NODE_ENV = 'production';
+process.env.ALLOWED_ORIGINS = 'https://app.example.test';
+
+const { createApp } = require('../app');
+
+async function requestApp(path, headers = {}) {
+    const server = createApp().listen(0, '127.0.0.1');
+
+    await new Promise((resolve, reject) => {
+        server.once('listening', resolve);
+        server.once('error', reject);
+    });
+
+    try {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+            headers,
+        });
+        const body = await response.json();
+        return { response, body };
+    } finally {
+        await new Promise((resolve, reject) => {
+            server.close((error) => (error ? reject(error) : resolve()));
+        });
+    }
+}
+
 test('AppError preserves its message and HTTP status', () => {
     const error = new AppError('Invalid request.', 400);
 
@@ -15,6 +41,32 @@ test('AppError defaults to an internal server error status', () => {
     const error = new AppError('Unexpected failure.');
 
     assert.equal(error.status, 500);
+});
+
+test('createApp mounts routes and returns a JSON 404 for unknown paths', async () => {
+    const { response, body } = await requestApp('/route-that-does-not-exist');
+
+    assert.equal(response.status, 404);
+    assert.equal(body.error, 'Route not found.');
+});
+
+test('CORS allows an explicitly configured origin', async () => {
+    const { response } = await requestApp('/route-that-does-not-exist', {
+        origin: 'https://app.example.test',
+    });
+
+    assert.equal(response.headers.get('access-control-allow-origin'), 'https://app.example.test');
+    assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+});
+
+test('CORS rejects unlisted origins and arbitrary Vercel deployments', async () => {
+    for (const origin of ['https://attacker.example.test', 'https://untrusted.vercel.app']) {
+        const { response, body } = await requestApp('/route-that-does-not-exist', { origin });
+
+        assert.equal(response.status, 403);
+        assert.equal(body.error, 'Origin not allowed by CORS');
+        assert.equal(response.headers.get('access-control-allow-origin'), null);
+    }
 });
 
 test('executeTrade rejects a missing stock symbol', async () => {

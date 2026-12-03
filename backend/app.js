@@ -34,7 +34,9 @@ function createApp() {
                     return callback(null, true);
                 }
 
-                return callback(null, false);
+                const error = new Error('Origin not allowed by CORS');
+                error.status = 403;
+                return callback(error);
             },
             credentials: true,
         })
