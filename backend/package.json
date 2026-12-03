@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.js",
     "mcp": "node index.js",
-    "test": "echo \"Test not configured\""
+    "test": "node --test"
   },
   "keywords": [
     "mcp",

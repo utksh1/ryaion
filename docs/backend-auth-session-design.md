@@ -49,3 +49,14 @@ The runtime schema initializer creates `auth_sessions` and its active-session in
 ## Operational follow-ups
 
 Rate limiting, account lockout policy, audit logging, secure cookie transport, CSRF protections for cookie-based auth, and automated auth integration tests remain part of the security-hardening and test issues. Do not treat this implementation as production-verified until those checks have been completed.
+
+
+## Automated integration tests
+
+Run the backend auth integration suite against a dedicated disposable PostgreSQL database:
+
+```bash
+TEST_DATABASE_URL=postgresql://user:password@localhost:5432/ryaion_test npm test
+```
+
+The suite covers password signup/login, hashed token persistence, authenticated identity, refresh rotation, session listing and revocation, password-change session invalidation, and logout. It skips when `TEST_DATABASE_URL` is not supplied. Never point it at production data.
