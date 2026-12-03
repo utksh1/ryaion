@@ -4,6 +4,21 @@ This document describes the existing HTTP contract after the backend route and s
 
 Base path: `/api`
 
+## CORS configuration
+
+- Set `ALLOWED_ORIGINS` to a comma-separated list of exact trusted frontend origins in every deployed environment, including the scheme and port when applicable.
+- An origin not in this list receives no CORS permission. An empty list does not allow arbitrary browser origins.
+- Localhost origins are permitted only when `NODE_ENV=development`.
+- Preview deployments must be added explicitly to `ALLOWED_ORIGINS`; arbitrary `*.vercel.app` origins are not trusted.
+- Requests without an `Origin` header remain usable for server-to-server clients.
+
+Example:
+
+```env
+NODE_ENV=production
+ALLOWED_ORIGINS=https://app.example.com,https://staging.example.com
+```
+
 ## Authentication
 
 All authentication routes are under `/api/auth`.
@@ -25,6 +40,8 @@ All authentication routes are under `/api/auth`.
 Signup, login, demo login, and refresh return a `user` and `session` object. The session contains `token`, `sessionId`, `userId`, `user`, `createdAt`, and `expiresAt`. Tokens are opaque random bearer values; only their SHA-256 hashes are stored in PostgreSQL. Sessions expire after 30 days. Refresh rotates the token and extends expiry. Logout and session-management endpoints revoke stored sessions.
 
 New passwords require at least eight characters. Changing a password revokes all other active sessions while preserving the current session. Authenticated requests send `Authorization: Bearer <token>`.
+
+The active-session listing and device-revocation endpoints return HTTP 403 for the shared demo account. Demo logout revokes only the token presented by that visitor.
 
 ## Portfolio
 
