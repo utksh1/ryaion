@@ -21,9 +21,7 @@ export const AppLayout = ({ children, activeTab, onNavigate }: AppLayoutProps) =
     const handleLogout = async () => {
         await signOut();
         setShowProfileMenu(false);
-        if (activeTab === 'settings') {
-            onNavigate('matrix');
-        }
+        onNavigate('landing');
     };
 
     return (
@@ -43,7 +41,7 @@ export const AppLayout = ({ children, activeTab, onNavigate }: AppLayoutProps) =
             <div className="fixed top-[-15%] left-[-10%] w-[800px] h-[800px] bg-lavender/10 rounded-full blur-[160px] pointer-events-none z-0" />
             <div className="fixed bottom-[-20%] right-[-10%] w-[900px] h-[900px] bg-dusty-rose/5 rounded-full blur-[180px] pointer-events-none z-0" />
 
-            {/* Fixed Header */}
+            {/* Premium Fixed Header */}
             {activeTab !== 'login' && (
                 <header className="fixed top-4 md:top-6 left-0 right-0 z-50 flex items-center justify-between px-4 md:px-12 pointer-events-none">
                     {/* Left Branding */}
@@ -52,7 +50,7 @@ export const AppLayout = ({ children, activeTab, onNavigate }: AppLayoutProps) =
                         onClick={() => onNavigate('matrix')}
                         className="pointer-events-auto text-left cursor-pointer"
                     >
-                        <h1 className="text-xl md:text-4xl font-bricolage font-bold uppercase tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-white/90 to-white/40">
+                        <h1 className="text-2xl md:text-5xl font-bricolage font-bold uppercase tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-white/90 to-white/40">
                             RYAION
                         </h1>
                     </button>
@@ -95,8 +93,8 @@ export const AppLayout = ({ children, activeTab, onNavigate }: AppLayoutProps) =
                                                     <button
                                                         type="button"
                                                         onClick={() => {
-                                                            setShowProfileMenu(false);
                                                             onNavigate('settings');
+                                                            setShowProfileMenu(false);
                                                         }}
                                                         className="w-full flex items-center gap-2 p-2 hover:bg-white/5 rounded-lg cursor-pointer transition-colors text-sm text-gray-300 hover:text-white text-left"
                                                     >
@@ -121,13 +119,13 @@ export const AppLayout = ({ children, activeTab, onNavigate }: AppLayoutProps) =
                             </div>
                         ) : (
                             <div className="flex items-center gap-2">
-                                <span className="hidden lg:inline-block px-3 py-1.5 bg-white/5 rounded-full border border-white/5 text-[9px] font-bold font-mono text-white/40 tracking-[0.2em]">
-                                    FEED: {source === 'simulated' ? 'SIMULATED' : 'LIVE'}
+                                <span className="hidden lg:inline-block px-3 py-1.5 bg-white/5 rounded-full border border-white/5 text-[9px] font-bold font-mono text-white/30 tracking-[0.2em]">
+                                    SYSTEM: {source === 'simulated' ? 'SIMULATED' : 'ONLINE'}
                                 </span>
                                 <button
                                     type="button"
                                     onClick={() => onNavigate('login')}
-                                    className="px-3 py-1.5 bg-lavender/20 hover:bg-lavender/30 border border-lavender/40 rounded-full text-xs font-mono text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+                                    className="px-3 py-1.5 bg-white/10 hover:bg-white/20 border border-white/15 rounded-full text-xs font-mono text-white flex items-center gap-1.5 transition-colors cursor-pointer"
                                 >
                                     <LogIn className="w-3.5 h-3.5" />
                                     <span className="hidden sm:inline">Sign In</span>
@@ -139,8 +137,8 @@ export const AppLayout = ({ children, activeTab, onNavigate }: AppLayoutProps) =
             )}
 
             {/* Main Content Area */}
-            <main className="flex-1 overflow-y-auto h-screen relative z-10 p-4 md:p-8 pt-24 md:pt-28 pb-8 flex flex-col">
-                <LiveTicker />
+            <main className="flex-1 overflow-y-auto relative z-10 p-4 md:p-8 pt-24 md:pt-28 pb-32 flex flex-col min-h-0">
+                {activeTab !== 'login' && <LiveTicker />}
                 {children}
             </main>
         </div>

@@ -1,13 +1,14 @@
 import { StockCard } from "./StockCard";
 import { motion } from "framer-motion";
 import { useMarketData } from "../../context/marketDataContext";
+import type { LiveStockData } from "../../services/marketDataService";
 
 interface NeuralGridProps {
     filter?: 'all' | 'gainers' | 'losers';
-    onSelectStock?: (symbol: string) => void;
+    onStockClick?: (stock: LiveStockData) => void;
 }
 
-export const NeuralGrid = ({ filter = 'all', onSelectStock }: NeuralGridProps) => {
+export const NeuralGrid = ({ filter = 'all', onStockClick }: NeuralGridProps) => {
     const { stocks, loading, error } = useMarketData();
 
     if (loading) {
@@ -44,7 +45,7 @@ export const NeuralGrid = ({ filter = 'all', onSelectStock }: NeuralGridProps) =
                     transition={{ delay: Math.min(i * 0.04, 0.3) }}
                 >
                     <StockCard
-                        onSelect={onSelectStock}
+                        onClick={() => onStockClick?.(stock)}
                         stock={{
                             id: stock.symbol,
                             symbol: stock.symbol,

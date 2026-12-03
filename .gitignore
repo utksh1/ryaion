@@ -101,3 +101,4 @@ temp/
 
 # Vite
 .vite/
+.vercel

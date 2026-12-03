@@ -11,7 +11,7 @@ interface OrbProps {
 }
 
 export default function Orb({
-  hue = 180, // Default to a cyan/blue shade fitting the theme
+  hue = 180,
   hoverIntensity = 0.5,
   rotateOnHover = true,
   forceHoverState = false,
@@ -104,16 +104,11 @@ export default function Orb({
       return dot(vec4(31.316), n);
     }
 
-    vec4 extractAlpha(vec3 colorIn) {
-      float a = max(max(colorIn.r, colorIn.g), colorIn.b);
-      return vec4(colorIn.rgb / (a + 1e-5), a);
-    }
-
     const vec3 baseColor1 = vec3(0.611765, 0.262745, 0.996078);
     const vec3 baseColor2 = vec3(0.298039, 0.760784, 0.913725);
     const vec3 baseColor3 = vec3(0.062745, 0.078431, 0.600000);
     const float innerRadius = 0.6;
-    const float noiseScale = 0.5; // Smoother noise
+    const float noiseScale = 0.5;
 
     float light1(float intensity, float attenuation, float dist) {
       return intensity / (1.0 + dist * attenuation);
@@ -130,25 +125,20 @@ export default function Orb({
       float ang = atan(uv.y, uv.x);
       float len = length(uv);
       float invLen = len > 0.0 ? 1.0 / len : 0.0;
-
-      float bgLuminance = dot(backgroundColor, vec3(0.299, 0.587, 0.114));
       
       float n0 = snoise3(vec3(uv * noiseScale, iTime * 0.3)) * 0.5 + 0.5;
       float r0 = mix(innerRadius, 0.95, n0);
       
-      // Softer Ring glow
       float d0 = distance(uv, (r0 * invLen) * uv);
-      float v0 = light1(0.8, 4.0, d0); // Lower attenuation for softer edges
+      float v0 = light1(0.8, 4.0, d0);
 
-      // Inner volumetric glow
       float v_inner = smoothstep(r0, 0.0, len) * 0.5;
       v0 += v_inner * (1.0 + n0 * 0.5);
 
-      v0 *= smoothstep(1.1, 0.8, len); // Outer fade
+      v0 *= smoothstep(1.1, 0.8, len);
       
       float cl = cos(ang + iTime * 1.5) * 0.5 + 0.5;
       
-      // Orbiting light spot
       float a = iTime * -0.6;
       vec2 pos = vec2(cos(a), sin(a)) * r0 * 0.8;
       float d = distance(uv, pos);
@@ -159,7 +149,6 @@ export default function Orb({
       vec3 finalCol = mix(color3, colBase, v0);
       finalCol += v1 * color2;
       
-      // Final blend with background alpha
       float alpha = clamp(v0 * 1.5 + v1, 0.0, 1.0);
       return vec4(finalCol, alpha);
     }
@@ -220,6 +209,8 @@ export default function Orb({
       const dpr = window.devicePixelRatio || 1;
       const width = container.clientWidth;
       const height = container.clientHeight;
+      if (width <= 0 || height <= 0) return;
+
       renderer.setSize(width * dpr, height * dpr);
       gl.canvas.style.width = width + 'px';
       gl.canvas.style.height = height + 'px';
@@ -246,7 +237,6 @@ export default function Orb({
       const uvX = ((x - centerX) / size) * 2.0;
       const uvY = ((y - centerY) / size) * 2.0;
 
-      // React if mouse is within a reasonable distance of the center (even if behind elements)
       if (Math.sqrt(uvX * uvX + uvY * uvY) < 1.2) {
         targetHover = 1;
       } else {
