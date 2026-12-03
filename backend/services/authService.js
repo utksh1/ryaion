@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { query } = require('../db/postgres');
+const { query, withTransaction } = require('../db/postgres');
 const AppError = require('../lib/AppError');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -171,9 +171,9 @@ async function refreshSession(token) {
          SET token_hash = $1,
              expires_at = NOW() + ($2::int * INTERVAL '1 day'),
              last_used_at = NOW()
-         WHERE id = $3 AND revoked_at IS NULL
+         WHERE id = $3 AND token_hash = $4 AND revoked_at IS NULL AND expires_at > NOW()
          RETURNING id, created_at, expires_at`,
-        [hashToken(nextToken), SESSION_TTL_DAYS, current.sessionId]
+        [hashToken(nextToken), SESSION_TTL_DAYS, current.sessionId, current.tokenHash]
     );
 
     if (!rows[0]) throw new AppError('Session could not be refreshed.', 401);
@@ -249,28 +249,37 @@ async function updateProfile(userId, input = {}) {
 }
 
 async function changePassword(userId, input = {}, currentSessionId) {
-    const { rows } = await query('SELECT * FROM users WHERE id = $1 LIMIT 1', [userId]);
-    const user = rows[0];
-    if (!user) throw new AppError('User account no longer exists.', 404);
-    if (user.role === 'demo') throw new AppError('Demo account password cannot be changed.', 403);
-
     const currentPassword = String(input.currentPassword || '');
     const newPassword = String(input.newPassword || '');
     if (newPassword.length < 8) throw new AppError('New password must be at least 8 characters.', 400);
-    if (!verifyPassword(currentPassword, user.salt, user.password_hash)) {
-        throw new AppError('Current password is incorrect.', 400);
-    }
 
-    const nextSalt = crypto.randomBytes(16).toString('hex');
-    const nextHash = hashPassword(newPassword, nextSalt);
-    await query(
-        `UPDATE users SET password_hash = $1, salt = $2, updated_at = NOW()
-         WHERE id = $3`,
-        [nextHash, nextSalt, userId]
-    );
+    const result = await withTransaction(async (client) => {
+        const { rows } = await client.query(
+            'SELECT * FROM users WHERE id = $1 FOR UPDATE',
+            [userId]
+        );
+        const user = rows[0];
+        if (!user) throw new AppError('User account no longer exists.', 404);
+        if (user.role === 'demo') throw new AppError('Demo account password cannot be changed.', 403);
+        if (!verifyPassword(currentPassword, user.salt, user.password_hash)) {
+            throw new AppError('Current password is incorrect.', 400);
+        }
 
-    const revoked = await revokeOtherSessions(userId, currentSessionId);
-    return { success: true, ...revoked };
+        const nextSalt = crypto.randomBytes(16).toString('hex');
+        const nextHash = hashPassword(newPassword, nextSalt);
+        await client.query(
+            'UPDATE users SET password_hash = $1, salt = $2, updated_at = NOW() WHERE id = $3',
+            [nextHash, nextSalt, userId]
+        );
+
+        const revoked = await client.query(
+            'UPDATE auth_sessions SET revoked_at = NOW() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL',
+            [userId, currentSessionId]
+        );
+        return revoked.rowCount;
+    });
+
+    return { success: true, revokedCount: result };
 }
 
 module.exports = {
