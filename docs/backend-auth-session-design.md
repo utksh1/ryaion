@@ -1,0 +1,49 @@
+# Local authentication and session lifecycle
+
+Ryaion authentication is owned by the backend and PostgreSQL. The frontend stores the current opaque bearer token and user-facing session metadata, but it does not create accounts, verify passwords, or accept locally fabricated sessions.
+
+## Session storage
+
+The `auth_sessions` table stores a SHA-256 hash of each randomly generated 256-bit bearer token. The raw token is returned once to the client and is never stored in the database. A session records its user, creation time, last-use time, expiry, revocation time, user-agent, and IP address.
+
+Sessions expire after 30 days. The refresh endpoint rotates the bearer token and extends the expiry. The previous token stops working after rotation. Expired and revoked sessions are rejected by the authentication middleware.
+
+## Endpoints
+
+All paths below are relative to `/api/auth`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/signup` | Create an account and issue a session |
+| POST | `/login` | Verify credentials and issue a session |
+| POST | `/demo` | Issue a session for the demo account |
+| POST | `/refresh` | Rotate the current bearer token and extend expiry |
+| POST | `/logout` | Revoke the bearer token supplied in the Authorization header |
+| GET | `/me` | Return the authenticated user |
+| GET | `/sessions` | List active sessions for the authenticated user |
+| DELETE | `/sessions/:sessionId` | Revoke one session owned by the authenticated user |
+| POST | `/sessions/revoke-others` | Revoke all sessions except the current session |
+| PATCH | `/profile` | Update the authenticated user's username |
+| POST | `/password` | Change password and revoke all other sessions |
+
+All protected endpoints require `Authorization: Bearer <token>`. The refresh and logout endpoints accept the bearer token directly and validate/revoke it through the session store.
+
+## Password policy and lifecycle
+
+New passwords and password changes require at least eight characters. Passwords are hashed with Node.js scrypt and a per-user random salt. A successful password change preserves the current session and revokes all other active sessions for that user.
+
+## Frontend behavior
+
+- Signup, login, demo login, profile updates, password changes, refresh, logout, and session management call the backend API.
+- Browser-local account creation and password verification have been removed.
+- The frontend keeps the current session token in local storage for API compatibility. This is still exposed to JavaScript and therefore remains vulnerable if an XSS flaw exists; moving to Secure, HttpOnly, SameSite cookies is a separate hardening step.
+- On application startup, the frontend attempts to refresh the stored session. A rejected or revoked token clears the local session.
+- Legacy browser-local user and session keys are cleared when the auth controller is accessed.
+
+## Database setup
+
+The runtime schema initializer creates `auth_sessions` and its active-session index. The SQL migration is also provided at `backend/db/migrations/001_auth_sessions.sql`. Deployments should back up the database and apply the migration before deploying code if schema initialization is not run automatically.
+
+## Operational follow-ups
+
+Rate limiting, account lockout policy, audit logging, secure cookie transport, CSRF protections for cookie-based auth, and automated auth integration tests remain part of the security-hardening and test issues. Do not treat this implementation as production-verified until those checks have been completed.
