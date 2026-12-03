@@ -29,6 +29,16 @@ export interface SignInInput {
     password: string;
 }
 
+export interface AuthDeviceSession {
+    id: string;
+    createdAt: string;
+    lastUsedAt: string | null;
+    expiresAt: string;
+    userAgent: string | null;
+    ipAddress: string | null;
+    current: boolean;
+}
+
 export interface AuthResult {
     user: LocalUser;
     session: AuthSession;
@@ -120,6 +130,8 @@ class LocalAuthController {
             });
             return this.persistSession(result.session);
         } catch {
+            const latest = this.getSession();
+            if (latest?.token !== current.token) return latest;
             this.persistSession(null);
             return null;
         }
@@ -207,26 +219,12 @@ class LocalAuthController {
         });
     }
 
-    async getSessions(): Promise<Array<{
-        id: string;
-        createdAt: string;
-        lastUsedAt: string | null;
-        expiresAt: string;
-        userAgent: string | null;
-        ipAddress: string | null;
-        current: boolean;
-    }>> {
+    async getSessions(): Promise<AuthDeviceSession[]> {
         const current = this.getSession();
         if (!current) throw new Error('You must be signed in to view sessions.');
-        const result = await apiRequest<{ sessions: Array<{
-            id: string;
-            createdAt: string;
-            lastUsedAt: string | null;
-            expiresAt: string;
-            userAgent: string | null;
-            ipAddress: string | null;
-            current: boolean;
-        }> }>('/api/auth/sessions', { token: current.token });
+        const result = await apiRequest<{ sessions: AuthDeviceSession[] }>('/api/auth/sessions', {
+            token: current.token,
+        });
         return result.sessions;
     }
 
@@ -237,6 +235,7 @@ class LocalAuthController {
             method: 'DELETE',
             token: current.token,
         });
+        if (sessionId === current.sessionId) this.persistSession(null);
     }
 
     async revokeOtherSessions(): Promise<{ revokedCount: number }> {
