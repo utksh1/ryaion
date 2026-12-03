@@ -78,16 +78,18 @@ async function issueSession(userRow, metadata = {}) {
 
         await client.query(
             `WITH ranked_sessions AS (
-                SELECT id, ROW_NUMBER() OVER (ORDER BY created_at DESC) AS position
+                SELECT id, ROW_NUMBER() OVER (
+                    ORDER BY CASE WHEN id = $2 THEN 0 ELSE 1 END, created_at DESC, id DESC
+                ) AS position
                 FROM auth_sessions
                 WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
              )
              UPDATE auth_sessions
              SET revoked_at = NOW()
              WHERE id IN (
-                SELECT id FROM ranked_sessions WHERE position > $2
+                SELECT id FROM ranked_sessions WHERE position > $3
              )`,
-            [userRow.id, 10]
+            [userRow.id, id, 10]
         );
 
         return rows[0];

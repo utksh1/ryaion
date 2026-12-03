@@ -1,7 +1,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { GlassCard } from "../ui/GlassCard";
 import { User, Bell, Shield, Palette, Zap, Globe, Smartphone, Edit3, Save, X, Loader2, CheckCircle2, RotateCcw, Database, RefreshCw, Lock, AlertCircle } from "lucide-react";
-import { useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { useAuth } from "../../context/authContext";
 import type { AuthDeviceSession } from "../../controllers/authController";
 import { useMarketData } from "../../context/marketDataContext";
@@ -68,7 +68,7 @@ export const SettingsView = () => {
     const [sessionsLoading, setSessionsLoading] = useState(false);
     const [sessionsError, setSessionsError] = useState<string | null>(null);
 
-    const loadSessions = async () => {
+    const loadSessions = useCallback(async () => {
         setSessionsLoading(true);
         setSessionsError(null);
         try {
@@ -78,12 +78,12 @@ export const SettingsView = () => {
         } finally {
             setSessionsLoading(false);
         }
-    };
+    }, [getSessions]);
 
     useEffect(() => {
         if (user) void loadSessions();
         else setSessions([]);
-    }, [user?.id]);
+    }, [user?.id, loadSessions]);
 
     const persistPrefs = (next: NodePrefs) => {
         setPrefs(next);
@@ -132,7 +132,11 @@ export const SettingsView = () => {
     const handleRevokeSession = async (sessionId: string) => {
         try {
             await revokeSession(sessionId);
-            await loadSessions();
+            if (sessions.find((item) => item.id === sessionId)?.current) {
+                setSessions([]);
+            } else {
+                await loadSessions();
+            }
         } catch (err: unknown) {
             setSessionsError(err instanceof Error ? err.message : "Unable to revoke session.");
         }
