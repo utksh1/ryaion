@@ -10,7 +10,7 @@ const isLocalDb =
 const pool = connectionString
     ? new Pool({
           connectionString,
-          ssl: isLocalDb ? false : { rejectUnauthorized: false },
+          ssl: isLocalDb ? false : { rejectUnauthorized: true },
           max: 10,
           idleTimeoutMillis: 30_000,
       })
@@ -21,6 +21,23 @@ async function query(text, params = []) {
         throw new Error('DATABASE_URL is not configured.');
     }
     return pool.query(text, params);
+}
+
+async function withTransaction(callback) {
+    if (!pool) throw new Error('DATABASE_URL is not configured.');
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+        const result = await callback(client);
+        await client.query('COMMIT');
+        return result;
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
 }
 
 async function initSchema() {
@@ -40,6 +57,22 @@ async function initSchema() {
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        CREATE TABLE IF NOT EXISTS auth_sessions (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            last_used_at TIMESTAMPTZ,
+            expires_at TIMESTAMPTZ NOT NULL,
+            revoked_at TIMESTAMPTZ,
+            user_agent TEXT,
+            ip_address TEXT
+        );
+
+        CREATE INDEX IF NOT EXISTS auth_sessions_user_active_idx
+            ON auth_sessions (user_id, expires_at)
+            WHERE revoked_at IS NULL;
 
         CREATE TABLE IF NOT EXISTS portfolios (
             user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -73,5 +106,6 @@ async function initSchema() {
 module.exports = {
     pool,
     query,
+    withTransaction,
     initSchema,
 };

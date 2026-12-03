@@ -12,6 +12,15 @@ const localOriginPattern = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 
 function createApp() {
     const app = express();
+    const trustProxy = process.env.TRUST_PROXY;
+
+    if (trustProxy && trustProxy !== '0') {
+        const proxyHops = trustProxy === 'true' ? 1 : Number(trustProxy);
+        if (!Number.isInteger(proxyHops) || proxyHops < 0) {
+            throw new Error('TRUST_PROXY must be a non-negative integer or "true".');
+        }
+        app.set('trust proxy', proxyHops);
+    }
 
     app.use(
         cors({

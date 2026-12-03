@@ -1,8 +1,9 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { GlassCard } from "../ui/GlassCard";
 import { User, Bell, Shield, Palette, Zap, Globe, Smartphone, Edit3, Save, X, Loader2, CheckCircle2, RotateCcw, Database, RefreshCw, Lock, AlertCircle } from "lucide-react";
-import { useState, type ComponentType } from "react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { useAuth } from "../../context/authContext";
+import type { AuthDeviceSession } from "../../controllers/authController";
 import { useMarketData } from "../../context/marketDataContext";
 import { portfolioController } from "../../controllers/portfolioController";
 
@@ -49,7 +50,7 @@ function defaultPrefs(defaultName: string): NodePrefs {
 }
 
 export const SettingsView = () => {
-    const { user, session, updateProfile, changePassword, signOut } = useAuth();
+    const { user, session, updateProfile, changePassword, signOut, getSessions, revokeSession, revokeOtherSessions } = useAuth();
     const { source, refreshIntervalMs, setRefreshIntervalMs, refresh, lastUpdated } = useMarketData();
 
     const [prefs, setPrefs] = useState<NodePrefs>(() => loadPrefs(user?.username ?? "Alpha Node"));
@@ -63,6 +64,30 @@ export const SettingsView = () => {
     const [newPassword, setNewPassword] = useState("");
     const [passwordMsg, setPasswordMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
     const [vaultResetDone, setVaultResetDone] = useState(false);
+    const [sessions, setSessions] = useState<AuthDeviceSession[]>([]);
+    const [sessionsLoading, setSessionsLoading] = useState(false);
+    const [sessionsError, setSessionsError] = useState<string | null>(null);
+
+    const loadSessions = useCallback(async () => {
+        setSessionsLoading(true);
+        setSessionsError(null);
+        try {
+            setSessions(await getSessions());
+        } catch (err: unknown) {
+            setSessionsError(err instanceof Error ? err.message : "Unable to load active sessions.");
+        } finally {
+            setSessionsLoading(false);
+        }
+    }, [getSessions]);
+
+    useEffect(() => {
+        if (user && user.role !== 'demo') {
+            void loadSessions();
+        } else {
+            setSessions([]);
+            setSessionsError(null);
+        }
+    }, [user?.id, user?.role, loadSessions]);
 
     const persistPrefs = (next: NodePrefs) => {
         setPrefs(next);
@@ -105,6 +130,28 @@ export const SettingsView = () => {
             setPasswordMsg({ type: 'ok', text: 'Password updated successfully.' });
         } catch (err: unknown) {
             setPasswordMsg({ type: 'err', text: err instanceof Error ? err.message : 'Failed to update password.' });
+        }
+    };
+
+    const handleRevokeSession = async (sessionId: string) => {
+        try {
+            await revokeSession(sessionId);
+            if (sessions.find((item) => item.id === sessionId)?.current) {
+                setSessions([]);
+            } else {
+                await loadSessions();
+            }
+        } catch (err: unknown) {
+            setSessionsError(err instanceof Error ? err.message : "Unable to revoke session.");
+        }
+    };
+
+    const handleRevokeOtherSessions = async () => {
+        try {
+            await revokeOtherSessions();
+            await loadSessions();
+        } catch (err: unknown) {
+            setSessionsError(err instanceof Error ? err.message : "Unable to revoke other sessions.");
         }
     };
 
@@ -347,8 +394,8 @@ export const SettingsView = () => {
                                 <input
                                     type="password"
                                     required
-                                    minLength={6}
-                                    placeholder="New password (min 6)"
+                                    minLength={8}
+                                    placeholder="New password (min 8)"
                                     value={newPassword}
                                     onChange={(e) => setNewPassword(e.target.value)}
                                     className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-lavender/50"
@@ -369,6 +416,56 @@ export const SettingsView = () => {
                     )}
                 </GlassCard>
             </div>
+
+            {user && user.role !== 'demo' && (
+                <GlassCard className="p-8">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+                        <div>
+                            <h3 className="text-lg font-bricolage font-bold flex items-center gap-3 italic">
+                                <Smartphone className="w-5 h-5 text-lavender" />
+                                ACTIVE SESSIONS
+                            </h3>
+                            <p className="text-xs text-gray-400 mt-1">Manage devices currently signed in to your account</p>
+                        </div>
+                        <div className="flex gap-2">
+                            <button type="button" onClick={() => void loadSessions()} disabled={sessionsLoading}
+                                className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-wider disabled:opacity-50">
+                                {sessionsLoading ? "Loading..." : "Refresh"}
+                            </button>
+                            <button type="button" onClick={() => void handleRevokeOtherSessions()}
+                                disabled={sessionsLoading || sessions.filter((item) => !item.current).length === 0}
+                                className="px-4 py-2 bg-market-red/10 border border-market-red/20 text-market-red rounded-xl text-xs font-bold uppercase tracking-wider disabled:opacity-40">
+                                Sign out other devices
+                            </button>
+                        </div>
+                    </div>
+                    {sessionsError && <p className="text-xs text-market-red mb-3">{sessionsError}</p>}
+                    {sessions.length === 0 && !sessionsLoading ? (
+                        <p className="text-sm text-gray-500">No active sessions found.</p>
+                    ) : (
+                        <div className="space-y-3">
+                            {sessions.map((item) => (
+                                <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-white/[0.03] border border-white/5">
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <p className="text-sm font-bold text-gray-200 truncate">{item.userAgent || "Unknown device"}</p>
+                                            {item.current && <span className="text-[9px] px-2 py-1 rounded-md bg-market-green/10 text-market-green border border-market-green/20">THIS DEVICE</span>}
+                                        </div>
+                                        <p className="text-[10px] text-gray-500 mt-1">
+                                            {item.ipAddress || "IP unavailable"} · Last active {item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleString() : "Not yet recorded"}
+                                        </p>
+                                        <p className="text-[10px] text-gray-600 mt-1">Created {new Date(item.createdAt).toLocaleString()} · Expires {new Date(item.expiresAt).toLocaleDateString()}</p>
+                                    </div>
+                                    <button type="button" onClick={() => void handleRevokeSession(item.id)}
+                                        className="self-start sm:self-center px-3 py-2 rounded-lg border border-market-red/20 text-market-red text-[10px] font-bold uppercase tracking-wider">
+                                        {item.current ? "Sign out" : "Revoke"}
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </GlassCard>
+            )}
 
             {/* Data Feed & Polling */}
             <GlassCard className="p-8">
