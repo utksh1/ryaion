@@ -14,7 +14,6 @@ on:
       - "vite.config.*"
       - "postcss.config.*"
       - "eslint.config.*"
-      - "vercel.json"
   push:
     branches:
       - main
@@ -32,7 +31,6 @@ on:
       - "vite.config.*"
       - "postcss.config.*"
       - "eslint.config.*"
-      - "vercel.json"
   workflow_dispatch:
 
 permissions:
