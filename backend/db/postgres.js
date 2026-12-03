@@ -23,6 +23,23 @@ async function query(text, params = []) {
     return pool.query(text, params);
 }
 
+async function withTransaction(callback) {
+    if (!pool) throw new Error('DATABASE_URL is not configured.');
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+        const result = await callback(client);
+        await client.query('COMMIT');
+        return result;
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
 async function initSchema() {
     if (!pool) {
         console.warn('DATABASE_URL not set; skipping Postgres schema initialization.');
@@ -89,5 +106,6 @@ async function initSchema() {
 module.exports = {
     pool,
     query,
+    withTransaction,
     initSchema,
 };
