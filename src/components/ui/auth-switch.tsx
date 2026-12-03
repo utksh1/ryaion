@@ -301,10 +301,10 @@ export const AuthSwitch = ({ onSuccess, onBackToDashboard }: AuthSwitchProps) =>
                                             <input
                                                 disabled={isLoading}
                                                 required
-                                                minLength={6}
+                                                minLength={8}
                                                 type="password"
                                                 autoComplete="new-password"
-                                                placeholder="Access Cipher (min 6)"
+                                                placeholder="Access Cipher (min 8)"
                                                 value={password}
                                                 onChange={(e) => setPassword(e.target.value)}
                                                 className="bg-transparent border-none outline-none w-full text-white placeholder:text-gray-600 font-medium text-base"
