@@ -8,7 +8,7 @@ process.env.ALLOWED_ORIGINS = 'https://app.example.test';
 
 const { createApp } = require('../app');
 
-async function requestApp(path, headers = {}) {
+async function requestApp(path, headers = {}, options = {}) {
     const server = createApp().listen(0, '127.0.0.1');
 
     await new Promise((resolve, reject) => {
@@ -18,6 +18,7 @@ async function requestApp(path, headers = {}) {
 
     try {
         const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+            ...options,
             headers,
         });
         const body = await response.json();
@@ -59,7 +60,8 @@ test('CORS allows an explicitly configured origin', async () => {
     assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
 });
 
-test('CORS rejects unlisted origins and arbitrary Vercel deployments', async () => {
+test('CORS rejects unlisted origins and arbitrary Vercel deployments', async (t) => {
+    const log = t.mock.method(console, 'error', () => {});
     for (const origin of ['https://attacker.example.test', 'https://untrusted.vercel.app']) {
         const { response, body } = await requestApp('/route-that-does-not-exist', { origin });
 
@@ -67,6 +69,29 @@ test('CORS rejects unlisted origins and arbitrary Vercel deployments', async () 
         assert.equal(body.error, 'Origin not allowed by CORS');
         assert.equal(response.headers.get('access-control-allow-origin'), null);
     }
+    assert.equal(log.mock.callCount(), 2);
+    for (const { arguments: [message, error] } of log.mock.calls) {
+        assert.equal(message, 'Unhandled request error:');
+        assert.ok(error instanceof Error);
+        assert.equal(error.status, 403);
+    }
+});
+
+test('malformed JSON returns a 400 and logs only parser metadata', async (t) => {
+    const log = t.mock.method(console, 'error', () => {});
+    const { response, body } = await requestApp(
+        '/api/auth/signup',
+        { 'content-type': 'application/json' },
+        { method: 'POST', body: '{"password": private-input}' }
+    );
+
+    assert.equal(response.status, 400);
+    assert.equal(typeof body.error, 'string');
+    assert.equal(log.mock.callCount(), 1);
+    assert.deepEqual(log.mock.calls[0].arguments, [
+        'Unhandled request error:',
+        { type: 'entity.parse.failed', status: 400 },
+    ]);
 });
 
 test('executeTrade rejects a missing stock symbol', async () => {
